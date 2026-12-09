@@ -59,6 +59,7 @@
   const btnCinema = document.getElementById('btn-cinema');
   const btnRecenter = document.getElementById('btn-recenter');
   const btnCopyLink = document.getElementById('btn-copy-link');
+  const btnDownloadGif = document.getElementById('btn-download-gif');
   const stageOptionsDetails = document.getElementById('stage-options-details');
   const depthSlider = document.getElementById('depth-slider');
   const depthValue = document.getElementById('depth-value');
@@ -150,10 +151,12 @@
         layerStack.innerHTML = '';
         layerToggles.innerHTML = '';
         btnCopyLink.disabled = true;
+        if (btnDownloadGif) btnDownloadGif.disabled = true;
         return;
       }
 
       btnCopyLink.disabled = false;
+      if (btnDownloadGif) btnDownloadGif.disabled = false;
       const target = (selectId && state.scenes.find(s => s.id === selectId))
         || (state.currentScene && state.scenes.find(s => s.id === state.currentScene.id))
         || state.scenes[0];
@@ -528,6 +531,50 @@
       btnCopyLink.classList.remove('is-active');
     }, 1800);
   });
+
+  let gifDownloading = false;
+  let gifResetTimer = null;
+  if (btnDownloadGif) {
+    btnDownloadGif.addEventListener('click', async () => {
+      if (gifDownloading || !state.currentScene) return;
+      const target = state.currentScene;
+      gifDownloading = true;
+      if (gifResetTimer) clearTimeout(gifResetTimer);
+      btnDownloadGif.disabled = true;
+      btnDownloadGif.classList.add('is-busy');
+      btnDownloadGif.classList.remove('is-active');
+      btnDownloadGif.textContent = 'Generating GIF…';
+
+      try {
+        const res = await fetch(`/api/scenes/${encodeURIComponent(target.id)}/parallax.gif`);
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        link.download = `${target.id}-parallax.gif`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+
+        btnDownloadGif.textContent = 'GIF Downloaded!';
+        btnDownloadGif.classList.add('is-active');
+      } catch {
+        btnDownloadGif.textContent = 'GIF Failed';
+      } finally {
+        gifDownloading = false;
+        btnDownloadGif.disabled = false;
+        btnDownloadGif.classList.remove('is-busy');
+        gifResetTimer = setTimeout(() => {
+          btnDownloadGif.textContent = 'Download GIF';
+          btnDownloadGif.classList.remove('is-active');
+        }, 2200);
+      }
+    });
+  }
 
   window.addEventListener('popstate', () => {
     const id = sceneIdFromPathname();

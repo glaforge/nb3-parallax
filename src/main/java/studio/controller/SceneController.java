@@ -38,6 +38,7 @@ import studio.model.GuardrailVerdict;
 import studio.model.JobStatus;
 import studio.model.SceneMetadata;
 import studio.service.AdminAuthService;
+import studio.service.ParallaxGifService;
 import studio.service.SafetyGuardrailService;
 import studio.service.SceneGenerationService;
 import studio.service.SceneStorageService;
@@ -51,6 +52,7 @@ public class SceneController {
     private final SceneStorageService storageService;
     private final SafetyGuardrailService guardrailService;
     private final SceneGenerationService generationService;
+    private final ParallaxGifService gifService;
     private final AdminAuthService adminAuthService;
     private final boolean apiKeyConfigured;
 
@@ -58,12 +60,14 @@ public class SceneController {
         SceneStorageService storageService,
         SafetyGuardrailService guardrailService,
         SceneGenerationService generationService,
+        ParallaxGifService gifService,
         AdminAuthService adminAuthService,
         Optional<GeminiInteractionsClient> clientOptional
     ) {
         this.storageService = storageService;
         this.guardrailService = guardrailService;
         this.generationService = generationService;
+        this.gifService = gifService;
         this.adminAuthService = adminAuthService;
         this.apiKeyConfigured = clientOptional.isPresent();
     }
@@ -102,6 +106,20 @@ public class SceneController {
         return storageService.readImage(id, fileName)
             .map(bytes -> HttpResponse.ok(bytes)
                 .contentType(MediaType.IMAGE_PNG_TYPE)
+                .header(HttpHeaders.CACHE_CONTROL, "public, max-age=31536000, immutable"))
+            .orElseGet(HttpResponse::notFound);
+    }
+
+    @Get(value = "/scenes/{id}/parallax.gif", produces = MediaType.IMAGE_GIF)
+    @ExecuteOn(TaskExecutors.BLOCKING)
+    public HttpResponse<byte[]> getParallaxGif(@PathVariable String id) {
+        return gifService.getOrGenerateGif(id)
+            .map(bytes -> HttpResponse.ok(bytes)
+                .contentType(MediaType.IMAGE_GIF_TYPE)
+                .header(
+                    HttpHeaders.CONTENT_DISPOSITION,
+                    "attachment; filename=\"" + id + "-parallax.gif\""
+                )
                 .header(HttpHeaders.CACHE_CONTROL, "public, max-age=31536000, immutable"))
             .orElseGet(HttpResponse::notFound);
     }

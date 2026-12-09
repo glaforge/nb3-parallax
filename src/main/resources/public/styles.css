@@ -623,6 +623,21 @@ p {
   color: var(--gold);
 }
 
+.ctrl-btn-accent {
+  border-color: rgba(234, 179, 56, 0.4);
+  color: var(--gold);
+}
+
+.ctrl-btn-accent:hover:not(:disabled) {
+  background: var(--gold-soft);
+  border-color: var(--gold);
+}
+
+.ctrl-btn.is-busy {
+  opacity: 0.72;
+  cursor: wait;
+}
+
 .ctrl-btn-danger {
   color: #eb8a85;
   border-color: rgba(223, 89, 82, 0.25);
@@ -1509,6 +1524,10 @@ p {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
+  }
+
+  #btn-download-gif {
+    grid-column: 1 / -1;
   }
 
   .depth-control {

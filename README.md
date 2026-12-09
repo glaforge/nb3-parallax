@@ -105,6 +105,7 @@ You can deploy the prebuilt shaded JAR directly to Cloud Run on the managed `jav
 | `GET` | `/api/scenes` | List all stored 4-layer scenes |
 | `GET` | `/api/scenes/{id}` | Fetch metadata for a single scene |
 | `GET` | `/api/scenes/{id}/files/{fileName}` | Serve `scene.png` or `layer_0.png`–`layer_3.png` |
+| `GET` | `/api/scenes/{id}/parallax.gif` | Generate (and cache) a downloadable looping animated parallax GIF |
 | `POST` | `/api/scenes/check` | Run Gemini Decision 1 safety & prompt-injection check |
 | `POST` | `/api/scenes/generate` | Start async 4-stage scene generation job (`202 Accepted`) |
 | `GET` | `/api/jobs/{jobId}` | Poll generation job progress and Decision 1 verdict |

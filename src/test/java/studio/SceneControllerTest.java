@@ -35,11 +35,17 @@ import io.micronaut.http.cookie.Cookie;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import io.micronaut.test.support.TestPropertyProvider;
 import jakarta.inject.Inject;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import studio.model.AdminLoginRequest;
@@ -195,6 +201,56 @@ class SceneControllerTest implements TestPropertyProvider {
             HttpRequest.DELETE("/api/admin/scenes/test-tokyo").cookie(sessionCookie)
         );
         assertEquals(HttpStatus.NO_CONTENT, deleteResp.getStatus());
+    }
+
+    @Test
+    void generatesAndCachesLoopingParallaxGif() throws IOException {
+        byte[] bgPng = createTestPng(64, 36, new Color(30, 120, 190), false);
+        byte[] fgPng = createTestPng(64, 36, new Color(240, 200, 40), true);
+        SceneMetadata meta = new SceneMetadata(
+            "test-gif-scene",
+            "Gif Test",
+            "Animated Banana Test",
+            "Testing GIF rendering.",
+            "Test GIF",
+            "2026-12-09T00:00:00Z",
+            List.of(
+                new LayerInfo(0, "Sky", 0.12, -120, "layer_0.png"),
+                new LayerInfo(1, "Bananas", 0.72, 40, "layer_1.png")
+            ),
+            null
+        );
+        storageService.saveScene("test-gif-scene", meta, bgPng, List.of(bgPng, fgPng));
+
+        HttpResponse<byte[]> gifResp = client.toBlocking().exchange(
+            HttpRequest.GET("/api/scenes/test-gif-scene/parallax.gif"),
+            byte[].class
+        );
+        assertEquals(HttpStatus.OK, gifResp.getStatus());
+        assertEquals(MediaType.IMAGE_GIF_TYPE, gifResp.getContentType().orElse(null));
+        byte[] gifBytes = gifResp.body();
+        assertNotNull(gifBytes);
+        assertTrue(gifBytes.length > 1000);
+        String header = new String(gifBytes, 0, 6, StandardCharsets.US_ASCII);
+        assertEquals("GIF89a", header);
+        assertTrue(storageService.readGif("test-gif-scene").isPresent());
+        storageService.deleteScene("test-gif-scene");
+    }
+
+    private static byte[] createTestPng(int w, int h, Color fill, boolean transparentCorners) throws IOException {
+        BufferedImage img = new BufferedImage(w, h, transparentCorners ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = img.createGraphics();
+        if (transparentCorners) {
+            g.setColor(fill);
+            g.fillOval(w / 4, h / 4, w / 2, h / 2);
+        } else {
+            g.setColor(fill);
+            g.fillRect(0, 0, w, h);
+        }
+        g.dispose();
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", baos);
+        return baos.toByteArray();
     }
 
     @Test

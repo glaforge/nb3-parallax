@@ -120,6 +120,20 @@ public class SceneStorageService {
         return backend.readImage(id, fileName);
     }
 
+    public Optional<byte[]> readGif(String id) {
+        if (!isSafeId(id)) {
+            return Optional.empty();
+        }
+        return backend.readGif(id);
+    }
+
+    public void saveGif(String id, byte[] gifBytes) {
+        if (!isSafeId(id)) {
+            throw new IllegalArgumentException("Invalid scene id: " + id);
+        }
+        backend.saveGif(id, gifBytes);
+    }
+
     public SceneMetadata saveScene(
         String id,
         SceneMetadata metadata,
@@ -168,6 +182,8 @@ public class SceneStorageService {
         List<SceneMetadata> listScenes();
         Optional<SceneMetadata> getScene(String id);
         Optional<byte[]> readImage(String id, String fileName);
+        Optional<byte[]> readGif(String id);
+        void saveGif(String id, byte[] gifBytes);
         SceneMetadata saveScene(String id, SceneMetadata metadata, byte[] masterPng, List<byte[]> layerPngs);
         boolean deleteScene(String id);
     }
@@ -244,6 +260,25 @@ public class SceneStorageService {
             } catch (IOException e) {
                 LOG.warn("Failed to read image {}/{}", id, fileName, e);
                 return Optional.empty();
+            }
+        }
+
+        @Override
+        public Optional<byte[]> readGif(String id) {
+            return readImage(id, "parallax.gif");
+        }
+
+        @Override
+        public void saveGif(String id, byte[] gifBytes) {
+            Path sceneDir = resolveSafeSceneDir(id);
+            if (sceneDir == null) {
+                throw new IllegalArgumentException("Invalid scene id: " + id);
+            }
+            try {
+                Files.createDirectories(sceneDir);
+                Files.write(sceneDir.resolve("parallax.gif"), gifBytes);
+            } catch (IOException e) {
+                throw new UncheckedIOException("Failed to persist parallax.gif for scene " + id, e);
             }
         }
 
@@ -373,6 +408,20 @@ public class SceneStorageService {
                 return Optional.empty();
             }
             return Optional.of(blob.getContent());
+        }
+
+        @Override
+        public Optional<byte[]> readGif(String id) {
+            return readImage(id, "parallax.gif");
+        }
+
+        @Override
+        public void saveGif(String id, byte[] gifBytes) {
+            BlobInfo info = BlobInfo.newBuilder(BlobId.of(bucket, objectName(id, "parallax.gif")))
+                .setContentType("image/gif")
+                .setCacheControl(IMMUTABLE_CACHE_CONTROL)
+                .build();
+            storage.create(info, gifBytes);
         }
 
         @Override
