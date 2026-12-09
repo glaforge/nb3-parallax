@@ -113,3 +113,11 @@ You can deploy the prebuilt shaded JAR directly to Cloud Run on the managed `jav
 | `POST` | `/api/admin/logout` | Clear admin session cookie |
 | `GET` | `/api/admin/scenes` | List stored scenes for admin console (requires admin auth) |
 | `DELETE` | `/api/admin/scenes/{id}` | Delete a stored scene from admin console (requires admin auth) |
+
+## License
+
+This project is licensed under the Apache License, Version 2.0. See the [LICENSE](LICENSE) file for details.
+
+## Disclaimer
+
+This is not an officially supported Google product. This project is not eligible for the [Google Open Source Software Vulnerability Rewards Program](https://bughunters.google.com/open-source-security).
