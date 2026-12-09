@@ -284,43 +284,24 @@
     state.dragging = false;
   });
 
-  // Mobile Gyroscope
-  function onDeviceOrientation(e) {
-    if (!state.gyroEnabled) return;
-    if (e.gamma == null || e.beta == null) return;
-    if (state.gyroBaseBeta == null) {
-      state.gyroBaseBeta = e.beta;
-      state.gyroBaseGamma = e.gamma;
+  // Mobile Gyroscope (auto-enabled by default on devices with orientation sensors)
+  let gyroUserDisabled = false;
+  let gyroIosAutoPrompted = false;
+
+  function getOrientationAxes(e) {
+    const angle = (screen.orientation && typeof screen.orientation.angle === 'number')
+      ? screen.orientation.angle
+      : (typeof window.orientation === 'number' ? window.orientation : 0);
+    if (angle === 90) {
+      return { x: e.beta, y: -e.gamma };
     }
-    const dx = clamp((e.gamma - state.gyroBaseGamma) / 26, -1, 1);
-    const dy = clamp((e.beta - state.gyroBaseBeta) / 22, -1, 1);
-    state.targetX = dx;
-    state.targetY = dy;
+    if (angle === -90 || angle === 270) {
+      return { x: -e.beta, y: e.gamma };
+    }
+    return { x: e.gamma, y: e.beta };
   }
 
-  async function toggleGyro() {
-    if (state.gyroEnabled) {
-      state.gyroEnabled = false;
-      window.removeEventListener('deviceorientation', onDeviceOrientation);
-      btnGyro.classList.remove('is-active');
-      btnGyro.setAttribute('aria-pressed', 'false');
-      inputModeChip.textContent = 'Drag or hover to explore depth';
-      return;
-    }
-
-    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-      try {
-        const perm = await DeviceOrientationEvent.requestPermission();
-        if (perm !== 'granted') {
-          inputModeChip.textContent = 'Gyroscope permission denied';
-          return;
-        }
-      } catch {
-        inputModeChip.textContent = 'Gyroscope unavailable';
-        return;
-      }
-    }
-
+  function activateGyro() {
     state.gyroBaseBeta = null;
     state.gyroBaseGamma = null;
     state.gyroEnabled = true;
@@ -329,6 +310,80 @@
     btnGyro.setAttribute('aria-pressed', 'true');
     inputModeChip.textContent = 'Gyroscope active — tilt device';
   }
+
+  function deactivateGyro() {
+    state.gyroEnabled = false;
+    window.removeEventListener('deviceorientation', onDeviceOrientation);
+    btnGyro.classList.remove('is-active');
+    btnGyro.setAttribute('aria-pressed', 'false');
+    inputModeChip.textContent = 'Drag or hover to explore depth';
+  }
+
+  function onDeviceOrientation(e) {
+    if (gyroUserDisabled) return;
+    if (e.gamma == null || e.beta == null) return;
+    if (!state.gyroEnabled) {
+      activateGyro();
+    }
+    if (state.dragging) return;
+    const axes = getOrientationAxes(e);
+    if (state.gyroBaseGamma == null || state.gyroBaseBeta == null) {
+      state.gyroBaseGamma = axes.x;
+      state.gyroBaseBeta = axes.y;
+    }
+    const dx = clamp((axes.x - state.gyroBaseGamma) / 26, -1, 1);
+    const dy = clamp((axes.y - state.gyroBaseBeta) / 22, -1, 1);
+    state.targetX = dx;
+    state.targetY = dy;
+  }
+
+  async function requestAndEnableGyro() {
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      try {
+        const perm = await DeviceOrientationEvent.requestPermission();
+        if (perm !== 'granted') {
+          inputModeChip.textContent = 'Gyroscope permission denied';
+          return false;
+        }
+      } catch {
+        inputModeChip.textContent = 'Gyroscope unavailable';
+        return false;
+      }
+    }
+    gyroUserDisabled = false;
+    activateGyro();
+    return true;
+  }
+
+  async function toggleGyro() {
+    if (state.gyroEnabled) {
+      gyroUserDisabled = true;
+      deactivateGyro();
+      return;
+    }
+    await requestAndEnableGyro();
+  }
+
+  function initDefaultGyro() {
+    if (typeof DeviceOrientationEvent === 'undefined') return;
+    if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+      // iOS requires a user gesture before prompting for motion access
+      stageFrame.addEventListener('pointerdown', (e) => {
+        if (gyroIosAutoPrompted || gyroUserDisabled || state.gyroEnabled) return;
+        if (e.target.closest('button')) return;
+        gyroIosAutoPrompted = true;
+        requestAndEnableGyro();
+      });
+    } else {
+      // Android / browsers without permission gate: activate as soon as a real sensor reading arrives
+      window.addEventListener('deviceorientation', onDeviceOrientation);
+    }
+  }
+
+  window.addEventListener('orientationchange', () => {
+    state.gyroBaseBeta = null;
+    state.gyroBaseGamma = null;
+  });
 
   btnGyro.addEventListener('click', toggleGyro);
 
@@ -729,6 +784,7 @@
   }
 
   // Boot
+  initDefaultGyro();
   loadHealth();
   loadScenes(sceneIdFromPathname(), { historyMode: 'replace' });
 })();
