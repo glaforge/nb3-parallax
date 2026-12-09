@@ -1,0 +1,5 @@
+# Only upload the prebuilt shaded executable JAR when deploying with --no-build
+*
+!target/
+target/*
+!target/banana-parallax-studio-1.0.0.jar

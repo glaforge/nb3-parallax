@@ -40,7 +40,10 @@ class SceneControllerTest implements TestPropertyProvider {
 
     @Override
     public Map<String, String> getProperties() {
-        return Map.of("studio.storage-dir", tempStorageDir.toString());
+        return Map.of(
+            "studio.storage-dir", tempStorageDir.toString(),
+            "micronaut.server.port", "-1"
+        );
     }
 
     @Inject

@@ -2,7 +2,7 @@ micronaut:
   application:
     name: banana-parallax-studio
   server:
-    port: ${STUDIO_PORT:8080}
+    port: ${PORT:8080}
     max-request-size: 32MB
   router:
     static-resources:
@@ -13,9 +13,11 @@ micronaut:
 
 studio:
   storage-dir: ${STUDIO_STORAGE_DIR:data/scenes}
+  gcs-bucket: ${STUDIO_GCS_BUCKET:}
+  gcs-prefix: ${STUDIO_GCS_PREFIX:scenes}
   nsfw-threshold: 0.45
   injection-threshold: 0.45
 
 gemini:
-  api-key: ${STUDIO_API_KEY:${STUDIO_GEMINI_API_KEY:${GEMINI_API_KEY:}}}
+  api-key: ${GEMINI_API_KEY:}
 

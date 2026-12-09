@@ -47,10 +47,12 @@ public class SceneController {
     }
 
     @Get("/health")
+    @ExecuteOn(TaskExecutors.BLOCKING)
     public Map<String, Object> health() {
         return Map.of(
             "status", "UP",
             "apiKeyConfigured", apiKeyConfigured,
+            "storageMode", storageService.getStorageMode(),
             "sceneCount", storageService.listScenes().size()
         );
     }

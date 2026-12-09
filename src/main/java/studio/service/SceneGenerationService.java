@@ -211,7 +211,8 @@ public class SceneGenerationService {
             storageService.saveScene(sceneId, metadata, masterPng, layerPngs);
 
             update(jobId, JobStatus.State.COMPLETED,
-                "Ready! \"" + plan.title() + "\" (" + layerInfos.size() + " layers) saved locally.",
+                "Ready! \"" + plan.title() + "\" (" + layerInfos.size() + " layers) saved to "
+                    + (storageService.isCloudStorage() ? "Cloud Storage." : "local storage."),
                 verdict, metadata, null);
 
         } catch (Exception e) {

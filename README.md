@@ -10,14 +10,14 @@ An interactive **Micronaut 5** + **Java 25** web application that lets users des
    [`PromptCrafterService`](src/main/java/studio/service/PromptCrafterService.java) uses `GSchema` structured output to design a 4-plane widescreen parallax composition and enforces that the three bananas are always cast as the hero trio.
 3. **Widescreen Hero Painting & 4-Layer Decomposition — Nano Banana 3 (`gemini-nano-banana-3`)**
    [`SceneGenerationService`](src/main/java/studio/service/SceneGenerationService.java) paints a `16:9` `1K` PNG master scene (`ThinkingLevel.HIGH`) and decomposes it into 4 full-canvas registered PNG layers (opaque Layer 0 + transparent RGBA Layers 1–3 via `interaction.outputImages()`).
-4. **Local Scene Storage & Interactive 4-Layer Parallax Stage**
-   [`SceneStorageService`](src/main/java/studio/service/SceneStorageService.java) persists scenes under `data/scenes/<id>/` (pre-seeded with **Wild West**, **Emerald Ireland**, **Paris Eiffel**, and **Santa's Village**). The Vanilla HTML/CSS/JS frontend supports pointer/touch panning, mobile gyroscope (`DeviceOrientationEvent`), 3D exploded layer inspection, per-layer toggles, depth control, and live Gemini Decision 1 probability bars.
+4. **Scene Storage (Local or Google Cloud Storage) & Interactive 4-Layer Parallax Stage**
+   [`SceneStorageService`](src/main/java/studio/service/SceneStorageService.java) persists scenes under `data/scenes/<id>/` locally (pre-seeded with **Wild West**, **Emerald Ireland**, **Paris Eiffel**, and **Santa's Village**) or in a Google Cloud Storage bucket when `STUDIO_GCS_BUCKET` is configured. The Vanilla HTML/CSS/JS frontend supports pointer/touch panning, mobile gyroscope (`DeviceOrientationEvent`), 3D exploded layer inspection, per-layer toggles, depth control, and live Gemini Decision 1 probability bars.
 
 ## Prerequisites
 
 - **Java 25**
 - **Maven 3.9+**
-- A Gemini API key (`GEMINI_API_KEY` or `STUDIO_API_KEY`)
+- A Gemini API key (`GEMINI_API_KEY`)
 
 ## Running Locally
 
@@ -31,7 +31,7 @@ Then open **http://localhost:8080** in your browser.
 You can customize the port or storage directory via environment variables:
 
 ```bash
-STUDIO_PORT=8080 STUDIO_STORAGE_DIR=data/scenes mvn mn:run
+PORT=8080 STUDIO_STORAGE_DIR=data/scenes mvn mn:run
 ```
 
 Or build and run the shaded executable JAR:
@@ -41,15 +41,62 @@ mvn package
 java -jar target/banana-parallax-studio-1.0.0.jar
 ```
 
+## Deploying to Cloud Run (Java 25, No Cloud Build)
+
+You can deploy the prebuilt shaded JAR directly to Cloud Run on the managed `java25` runtime base image without invoking Cloud Build (using `--no-build` and `.gcloudignore`), with generated scenes persisted in Google Cloud Storage.
+
+1. **Create a Cloud Storage bucket** (and optionally upload the pre-seeded scenes):
+
+   ```bash
+   gcloud storage buckets create gs://YOUR_GCS_BUCKET \
+     --project=YOUR_PROJECT_ID \
+     --location=YOUR_REGION \
+     --uniform-bucket-level-access \
+     --public-access-prevention
+
+   gcloud storage cp --recursive data/scenes gs://YOUR_GCS_BUCKET/ \
+     --project=YOUR_PROJECT_ID
+   ```
+
+2. **Build the shaded JAR locally**:
+
+   ```bash
+   mvn package
+   ```
+
+3. **Deploy to Cloud Run with `--no-build`, Java 25, Secret Manager, and a `.cloud.run` custom URL**:
+
+   ```bash
+   gcloud beta run deploy YOUR_SERVICE_NAME \
+     --project=YOUR_PROJECT_ID \
+     --region=YOUR_REGION \
+     --source=. \
+     --no-build \
+     --base-image=java25 \
+     --command=java \
+     --args=-jar,target/banana-parallax-studio-1.0.0.jar \
+     --domain=YOUR_SUBDOMAIN.cloud.run \
+     --allow-unauthenticated \
+     --memory=1Gi \
+     --cpu=2 \
+     --no-cpu-throttling \
+     --session-affinity \
+     --timeout=300 \
+     --set-env-vars=STUDIO_GCS_BUCKET=YOUR_GCS_BUCKET,STUDIO_GCS_PREFIX=scenes \
+     --set-secrets=GEMINI_API_KEY=GEMINI_API_KEY:latest
+   ```
+
+   > **Note:** Ensure the Cloud Run runtime service account has access to `gs://YOUR_GCS_BUCKET` and `roles/secretmanager.secretAccessor` on the `GEMINI_API_KEY` secret. `.gcloudignore` restricts the `--no-build` upload strictly to `target/banana-parallax-studio-1.0.0.jar`.
+
 ## REST API Endpoints
 
 | Method | Path | Description |
 | --- | --- | --- |
-| `GET` | `/api/health` | Health status, API key status, and stored scene count |
-| `GET` | `/api/scenes` | List all locally stored 4-layer scenes |
+| `GET` | `/api/health` | Health status, API key status, storage mode (`local` or `gcs`), and stored scene count |
+| `GET` | `/api/scenes` | List all stored 4-layer scenes |
 | `GET` | `/api/scenes/{id}` | Fetch metadata for a single scene |
 | `GET` | `/api/scenes/{id}/files/{fileName}` | Serve `scene.png` or `layer_0.png`–`layer_3.png` |
 | `POST` | `/api/scenes/check` | Run Gemini Decision 1 safety & prompt-injection check |
 | `POST` | `/api/scenes/generate` | Start async 4-stage scene generation job (`202 Accepted`) |
 | `GET` | `/api/jobs/{jobId}` | Poll generation job progress and Decision 1 verdict |
-| `DELETE` | `/api/scenes/{id}` | Delete a locally stored scene |
+| `DELETE` | `/api/scenes/{id}` | Delete a stored scene |
