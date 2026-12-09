@@ -36,11 +36,14 @@
   const apiStatusPill = document.getElementById('api-status-pill');
 
   const btnGyro = document.getElementById('btn-gyro');
+  const btnFullscreen = document.getElementById('btn-fullscreen');
+  const btnFullscreenHud = document.getElementById('btn-fullscreen-hud');
   const btnExplode = document.getElementById('btn-explode');
   const btnDrift = document.getElementById('btn-drift');
   const btnCinema = document.getElementById('btn-cinema');
   const btnRecenter = document.getElementById('btn-recenter');
   const btnCopyLink = document.getElementById('btn-copy-link');
+  const stageOptionsDetails = document.getElementById('stage-options-details');
   const depthSlider = document.getElementById('depth-slider');
   const depthValue = document.getElementById('depth-value');
   const layerToggles = document.getElementById('layer-toggles');
@@ -259,6 +262,7 @@
   }
 
   stageFrame.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button')) return;
     state.dragging = true;
     stageFrame.setPointerCapture(e.pointerId);
     updateTargetFromPointer(e.clientX, e.clientY);
@@ -361,13 +365,87 @@
     depthValue.textContent = `${pct}%`;
   });
 
+  // Fullscreen (native API with iOS Safari pseudo-fullscreen fallback)
+  function isFullscreenActive() {
+    return document.fullscreenElement === stageFrame
+      || document.webkitFullscreenElement === stageFrame
+      || stageFrame.classList.contains('is-pseudo-fullscreen');
+  }
+
+  function syncFullscreenUi() {
+    const active = isFullscreenActive();
+    stageFrame.classList.toggle('is-fullscreen', active);
+    if (btnFullscreen) {
+      btnFullscreen.classList.toggle('is-active', active);
+      btnFullscreen.setAttribute('aria-pressed', active ? 'true' : 'false');
+      btnFullscreen.textContent = active ? 'Exit Fullscreen' : 'Fullscreen';
+    }
+    if (btnFullscreenHud) {
+      btnFullscreenHud.classList.toggle('is-active', active);
+      btnFullscreenHud.setAttribute('aria-pressed', active ? 'true' : 'false');
+      btnFullscreenHud.setAttribute('aria-label', active ? 'Exit fullscreen' : 'Enter fullscreen');
+    }
+  }
+
+  async function toggleFullscreen() {
+    if (document.fullscreenElement === stageFrame) {
+      await document.exitFullscreen().catch(() => {});
+      syncFullscreenUi();
+      return;
+    }
+    if (document.webkitFullscreenElement === stageFrame && document.webkitExitFullscreen) {
+      document.webkitExitFullscreen();
+      syncFullscreenUi();
+      return;
+    }
+    if (stageFrame.classList.contains('is-pseudo-fullscreen')) {
+      stageFrame.classList.remove('is-pseudo-fullscreen');
+      syncFullscreenUi();
+      return;
+    }
+
+    const req = stageFrame.requestFullscreen || stageFrame.webkitRequestFullscreen;
+    if (typeof req === 'function') {
+      try {
+        await req.call(stageFrame);
+        syncFullscreenUi();
+        return;
+      } catch {
+        // Fall through to pseudo-fullscreen
+      }
+    }
+    stageFrame.classList.add('is-pseudo-fullscreen');
+    syncFullscreenUi();
+  }
+
+  if (btnFullscreen) btnFullscreen.addEventListener('click', toggleFullscreen);
+  if (btnFullscreenHud) btnFullscreenHud.addEventListener('click', toggleFullscreen);
+  document.addEventListener('fullscreenchange', syncFullscreenUi);
+  document.addEventListener('webkitfullscreenchange', syncFullscreenUi);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && stageFrame.classList.contains('is-pseudo-fullscreen')) {
+      stageFrame.classList.remove('is-pseudo-fullscreen');
+      syncFullscreenUi();
+    }
+  });
+
+  // Collapse secondary controls by default on mobile to maximize scene real estate
+  if (stageOptionsDetails && window.matchMedia) {
+    const desktopMq = window.matchMedia('(min-width: 820px)');
+    const syncDrawer = (e) => {
+      stageOptionsDetails.open = e.matches;
+    };
+    syncDrawer(desktopMq);
+    desktopMq.addEventListener('change', syncDrawer);
+  }
+
   let copyResetTimer = null;
   btnCopyLink.addEventListener('click', async () => {
     if (!state.currentScene) return;
     const url = new URL(scenePath(state.currentScene.id), window.location.origin).href;
     try {
       await navigator.clipboard.writeText(url);
-      btnCopyLink.textContent = 'Link Copied!';
+      btnCopyLink.textContent = 'Copied!';
       btnCopyLink.classList.add('is-active');
     } catch {
       window.prompt('Copy scene URL:', url);
@@ -375,7 +453,7 @@
     }
     if (copyResetTimer) clearTimeout(copyResetTimer);
     copyResetTimer = setTimeout(() => {
-      btnCopyLink.textContent = 'Copy Scene Link';
+      btnCopyLink.textContent = 'Copy Link';
       btnCopyLink.classList.remove('is-active');
     }, 1800);
   });

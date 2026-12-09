@@ -43,16 +43,35 @@
 
       <!-- Interactive 16:9 Parallax Stage -->
       <section class="stage-section" aria-label="Interactive Parallax Stage">
-        <div class="stage-frame" id="stage-frame">
-          <div class="stage-world" id="stage-world">
-            <div class="layer-stack" id="layer-stack"></div>
-          </div>
+        <div class="stage-viewport">
+          <div class="stage-frame" id="stage-frame">
+            <div class="stage-world" id="stage-world">
+              <div class="layer-stack" id="layer-stack"></div>
+            </div>
 
-          <div class="cinema-overlay" id="cinema-overlay" aria-hidden="true"></div>
+            <div class="cinema-overlay" id="cinema-overlay" aria-hidden="true"></div>
 
-          <div class="stage-hud-top">
-            <div class="hud-chip" id="telemetry-chip">X +0.00 &middot; Y +0.00</div>
-            <div class="hud-chip hud-chip-muted" id="input-mode-chip">Drag or tilt to explore depth</div>
+            <div class="stage-hud-top">
+              <div class="hud-chip hud-chip-telemetry" id="telemetry-chip">X +0.00 &middot; Y +0.00</div>
+              <div class="stage-hud-right">
+                <div class="hud-chip hud-chip-muted" id="input-mode-chip">Drag or tilt to explore depth</div>
+                <button
+                  type="button"
+                  class="hud-icon-btn"
+                  id="btn-fullscreen-hud"
+                  aria-label="Enter fullscreen"
+                  aria-pressed="false"
+                  title="Toggle fullscreen"
+                >
+                  <svg class="icon-expand" viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+                    <path d="M3 8V3h5M17 8V3h-5M3 12v5h5M17 12v5h-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                  <svg class="icon-compress" viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+                    <path d="M8 3v5H3M12 3v5h5M8 17v-5H3M12 17v-5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
           </div>
 
           <div class="stage-caption" id="stage-caption">
@@ -63,36 +82,55 @@
 
         <!-- Stage Control Rail -->
         <div class="control-rail">
-          <div class="control-group" role="toolbar" aria-label="Stage view controls">
-            <button type="button" class="ctrl-btn" id="btn-gyro" aria-pressed="false" title="Use phone gyroscope">
-              Gyroscope
-            </button>
-            <button type="button" class="ctrl-btn" id="btn-explode" aria-pressed="false" title="Inspect layers in 3D">
-              3D Layers
-            </button>
-            <button type="button" class="ctrl-btn is-active" id="btn-drift" aria-pressed="true" title="Gentle idle camera motion">
-              Idle Drift
-            </button>
-            <button type="button" class="ctrl-btn" id="btn-cinema" aria-pressed="false" title="Warm 35mm letterbox & vignette">
-              35mm Frame
-            </button>
-            <button type="button" class="ctrl-btn" id="btn-recenter" title="Reset camera center">
-              Recenter
-            </button>
+          <div class="control-primary-row">
+            <div class="control-group" role="toolbar" aria-label="Primary stage controls">
+              <button type="button" class="ctrl-btn" id="btn-gyro" aria-pressed="false" title="Use phone gyroscope">
+                Gyroscope
+              </button>
+              <button type="button" class="ctrl-btn" id="btn-fullscreen" aria-pressed="false" title="View stage fullscreen">
+                Fullscreen
+              </button>
+              <button type="button" class="ctrl-btn" id="btn-explode" aria-pressed="false" title="Inspect layers in 3D">
+                3D Layers
+              </button>
+              <button type="button" class="ctrl-btn" id="btn-copy-link" title="Copy direct link to this scene">
+                Copy Link
+              </button>
+            </div>
           </div>
 
-          <div class="depth-control">
-            <label for="depth-slider">Parallax Depth</label>
-            <input type="range" id="depth-slider" min="0" max="160" value="100">
-            <span class="mono-val" id="depth-value">100%</span>
-          </div>
+          <details class="stage-options-details" id="stage-options-details" open>
+            <summary class="stage-options-summary">
+              <span>Depth, View &amp; Layer Controls</span>
+              <span class="summary-chevron" aria-hidden="true"></span>
+            </summary>
 
-          <div class="layer-rail">
-            <div class="layer-toggles" id="layer-toggles" aria-label="Toggle individual parallax layers"></div>
-            <button type="button" class="ctrl-btn" id="btn-copy-link" title="Copy direct link to this scene">
-              Copy Scene Link
-            </button>
-          </div>
+            <div class="stage-options-body">
+              <div class="control-secondary-row">
+                <div class="control-group" role="toolbar" aria-label="View options">
+                  <button type="button" class="ctrl-btn is-active" id="btn-drift" aria-pressed="true" title="Gentle idle camera motion">
+                    Idle Drift
+                  </button>
+                  <button type="button" class="ctrl-btn" id="btn-cinema" aria-pressed="false" title="Warm 35mm letterbox & vignette">
+                    35mm Frame
+                  </button>
+                  <button type="button" class="ctrl-btn" id="btn-recenter" title="Reset camera center">
+                    Recenter
+                  </button>
+                </div>
+
+                <div class="depth-control">
+                  <label for="depth-slider">Parallax Depth</label>
+                  <input type="range" id="depth-slider" min="0" max="160" value="100">
+                  <span class="mono-val" id="depth-value">100%</span>
+                </div>
+              </div>
+
+              <div class="layer-rail">
+                <div class="layer-toggles" id="layer-toggles" aria-label="Toggle individual parallax layers"></div>
+              </div>
+            </div>
+          </details>
         </div>
       </section>
 
