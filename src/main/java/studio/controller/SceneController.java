@@ -1,0 +1,122 @@
+package studio.controller;
+
+import io.github.glaforge.gemini.interactions.GeminiInteractionsClient;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.MediaType;
+import io.micronaut.http.annotation.Body;
+import io.micronaut.http.annotation.Controller;
+import io.micronaut.http.annotation.Delete;
+import io.micronaut.http.annotation.Get;
+import io.micronaut.http.annotation.PathVariable;
+import io.micronaut.http.annotation.Post;
+import io.micronaut.scheduling.TaskExecutors;
+import io.micronaut.scheduling.annotation.ExecuteOn;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import studio.model.GenerateRequest;
+import studio.model.GuardrailVerdict;
+import studio.model.JobStatus;
+import studio.model.SceneMetadata;
+import studio.service.SafetyGuardrailService;
+import studio.service.SceneGenerationService;
+import studio.service.SceneStorageService;
+
+/**
+ * REST API for Banana Parallax Studio.
+ */
+@Controller("/api")
+public class SceneController {
+
+    private final SceneStorageService storageService;
+    private final SafetyGuardrailService guardrailService;
+    private final SceneGenerationService generationService;
+    private final boolean apiKeyConfigured;
+
+    public SceneController(
+        SceneStorageService storageService,
+        SafetyGuardrailService guardrailService,
+        SceneGenerationService generationService,
+        Optional<GeminiInteractionsClient> clientOptional
+    ) {
+        this.storageService = storageService;
+        this.guardrailService = guardrailService;
+        this.generationService = generationService;
+        this.apiKeyConfigured = clientOptional.isPresent();
+    }
+
+    @Get("/health")
+    public Map<String, Object> health() {
+        return Map.of(
+            "status", "UP",
+            "apiKeyConfigured", apiKeyConfigured,
+            "sceneCount", storageService.listScenes().size()
+        );
+    }
+
+    @Get("/scenes")
+    @ExecuteOn(TaskExecutors.BLOCKING)
+    public List<SceneMetadata> listScenes() {
+        return storageService.listScenes();
+    }
+
+    @Get("/scenes/{id}")
+    @ExecuteOn(TaskExecutors.BLOCKING)
+    public HttpResponse<SceneMetadata> getScene(@PathVariable String id) {
+        return storageService.getScene(id)
+            .map(HttpResponse::ok)
+            .orElseGet(HttpResponse::notFound);
+    }
+
+    @Get(value = "/scenes/{id}/files/{fileName}", produces = MediaType.IMAGE_PNG)
+    @ExecuteOn(TaskExecutors.BLOCKING)
+    public HttpResponse<byte[]> getSceneFile(
+        @PathVariable String id,
+        @PathVariable String fileName
+    ) {
+        return storageService.readImage(id, fileName)
+            .map(bytes -> HttpResponse.ok(bytes)
+                .contentType(MediaType.IMAGE_PNG_TYPE)
+                .header(HttpHeaders.CACHE_CONTROL, "public, max-age=31536000, immutable"))
+            .orElseGet(HttpResponse::notFound);
+    }
+
+    @Post("/scenes/check")
+    @ExecuteOn(TaskExecutors.BLOCKING)
+    public HttpResponse<GuardrailVerdict> checkSafety(@Body GenerateRequest request) {
+        String prompt = request != null ? request.prompt() : null;
+        return HttpResponse.ok(guardrailService.check(prompt));
+    }
+
+    @Post("/scenes/generate")
+    public HttpResponse<?> generateScene(@Body GenerateRequest request) {
+        String prompt = request != null && request.prompt() != null ? request.prompt().trim() : "";
+        if (prompt.isBlank()) {
+            return HttpResponse.badRequest(Map.of(
+                "error", "Please enter a scene description."
+            ));
+        }
+        if (prompt.length() > 600) {
+            return HttpResponse.badRequest(Map.of(
+                "error", "Scene description must be 600 characters or fewer."
+            ));
+        }
+        JobStatus job = generationService.startGeneration(prompt);
+        return HttpResponse.accepted().body(job);
+    }
+
+    @Get("/jobs/{jobId}")
+    public HttpResponse<JobStatus> getJob(@PathVariable String jobId) {
+        return generationService.getJob(jobId)
+            .map(HttpResponse::ok)
+            .orElseGet(HttpResponse::notFound);
+    }
+
+    @Delete("/scenes/{id}")
+    @ExecuteOn(TaskExecutors.BLOCKING)
+    public HttpResponse<?> deleteScene(@PathVariable String id) {
+        boolean deleted = storageService.deleteScene(id);
+        return deleted ? HttpResponse.noContent() : HttpResponse.notFound();
+    }
+}

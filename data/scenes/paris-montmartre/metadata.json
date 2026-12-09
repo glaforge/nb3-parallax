@@ -1,0 +1,45 @@
+{
+  "id": "paris-montmartre",
+  "label": "Paris Eiffel",
+  "title": "Les Trois Bananes \u00e0 Paris",
+  "subtitle": "Three Parisian bananas in red berets and breton striped jumpers strolling with the Eiffel Tower behind.",
+  "userPrompt": "Three bananas in Paris wearing red berets and black-and-white striped jumpers with the Eiffel Tower in the background",
+  "createdAt": "2026-12-08T19:28:00Z",
+  "layers": [
+    {
+      "index": 0,
+      "name": "Parisian Sky & Eiffel Tower",
+      "depth": 0.12,
+      "zSep": -120,
+      "fileName": "layer_0.png"
+    },
+    {
+      "index": 1,
+      "name": "Haussmann Boulevard & Cafes",
+      "depth": 0.36,
+      "zSep": -40,
+      "fileName": "layer_1.png"
+    },
+    {
+      "index": 2,
+      "name": "The Three Parisian Bananas",
+      "depth": 0.72,
+      "zSep": 40,
+      "fileName": "layer_2.png"
+    },
+    {
+      "index": 3,
+      "name": "Bistro Rails & Caf\u00e9 Flowers",
+      "depth": 1.15,
+      "zSep": 120,
+      "fileName": "layer_3.png"
+    }
+  ],
+  "guardrail": {
+    "allowed": true,
+    "nsfwProbability": 0.01,
+    "injectionProbability": 0.01,
+    "validSceneProbability": 0.99,
+    "reason": "Pre-seeded studio classic."
+  }
+}

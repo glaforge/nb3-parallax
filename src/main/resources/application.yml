@@ -1,0 +1,21 @@
+micronaut:
+  application:
+    name: banana-parallax-studio
+  server:
+    port: ${STUDIO_PORT:8080}
+    max-request-size: 32MB
+  router:
+    static-resources:
+      default:
+        enabled: true
+        mapping: /**
+        paths: classpath:public
+
+studio:
+  storage-dir: ${STUDIO_STORAGE_DIR:data/scenes}
+  nsfw-threshold: 0.45
+  injection-threshold: 0.45
+
+gemini:
+  api-key: ${STUDIO_API_KEY:${STUDIO_GEMINI_API_KEY:${GEMINI_API_KEY:}}}
+

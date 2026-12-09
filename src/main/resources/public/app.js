@@ -1,0 +1,599 @@
+(() => {
+  'use strict';
+
+  const state = {
+    scenes: [],
+    currentScene: null,
+    layerEls: [],
+    layerVisible: [],
+    targetX: 0,
+    targetY: 0,
+    currentX: 0,
+    currentY: 0,
+    depthScale: 1.0,
+    exploded: false,
+    idleDrift: true,
+    cinema: false,
+    gyroEnabled: false,
+    gyroBaseBeta: null,
+    gyroBaseGamma: null,
+    dragging: false,
+    hasInteracted: false,
+    activeJobId: null,
+    pollTimer: null
+  };
+
+  // DOM references
+  const sceneStrip = document.getElementById('scene-strip');
+  const stageFrame = document.getElementById('stage-frame');
+  const stageWorld = document.getElementById('stage-world');
+  const layerStack = document.getElementById('layer-stack');
+  const sceneTitle = document.getElementById('scene-title');
+  const sceneSubtitle = document.getElementById('scene-subtitle');
+  const telemetryChip = document.getElementById('telemetry-chip');
+  const inputModeChip = document.getElementById('input-mode-chip');
+  const sceneCountPill = document.getElementById('scene-count-pill');
+  const apiStatusPill = document.getElementById('api-status-pill');
+
+  const btnGyro = document.getElementById('btn-gyro');
+  const btnExplode = document.getElementById('btn-explode');
+  const btnDrift = document.getElementById('btn-drift');
+  const btnCinema = document.getElementById('btn-cinema');
+  const btnRecenter = document.getElementById('btn-recenter');
+  const btnDeleteScene = document.getElementById('btn-delete-scene');
+  const depthSlider = document.getElementById('depth-slider');
+  const depthValue = document.getElementById('depth-value');
+  const layerToggles = document.getElementById('layer-toggles');
+
+  const composerForm = document.getElementById('composer-form');
+  const promptInput = document.getElementById('prompt-input');
+  const charCounter = document.getElementById('char-counter');
+  const btnCheck = document.getElementById('btn-check');
+  const btnGenerate = document.getElementById('btn-generate');
+
+  const pipelinePanel = document.getElementById('pipeline-panel');
+  const pipelineSteps = document.getElementById('pipeline-steps');
+  const statusBanner = document.getElementById('status-banner');
+  const statusMessage = document.getElementById('status-message');
+  const verdictGrid = document.getElementById('verdict-grid');
+  const metricNsfw = document.getElementById('metric-nsfw');
+  const metricInjection = document.getElementById('metric-injection');
+  const metricValid = document.getElementById('metric-valid');
+  const barNsfw = document.getElementById('bar-nsfw');
+  const barInjection = document.getElementById('bar-injection');
+  const barValid = document.getElementById('bar-valid');
+
+  function clamp(v, min, max) {
+    return Math.max(min, Math.min(max, v));
+  }
+
+  function fileUrl(sceneId, fileName) {
+    return `/api/scenes/${encodeURIComponent(sceneId)}/files/${encodeURIComponent(fileName)}`;
+  }
+
+  async function loadHealth() {
+    try {
+      const res = await fetch('/api/health');
+      const data = await res.json();
+      if (data.apiKeyConfigured) {
+        apiStatusPill.textContent = 'Decision 1 + Nano Banana 3 Ready';
+        apiStatusPill.classList.add('is-ok');
+      } else {
+        apiStatusPill.textContent = 'GEMINI_API_KEY not set';
+        apiStatusPill.classList.add('is-warn');
+      }
+    } catch {
+      apiStatusPill.textContent = 'Backend unreachable';
+      apiStatusPill.classList.add('is-warn');
+    }
+  }
+
+  async function loadScenes(selectId = null) {
+    try {
+      const res = await fetch('/api/scenes');
+      if (!res.ok) throw new Error('Failed to load scenes');
+      state.scenes = await res.json();
+      sceneCountPill.textContent = `${state.scenes.length} ${state.scenes.length === 1 ? 'scene' : 'scenes'} stored locally`;
+      renderSceneStrip();
+
+      if (state.scenes.length === 0) {
+        sceneTitle.textContent = 'No scenes saved yet';
+        sceneSubtitle.textContent = 'Describe a scene below to generate your first 4-layer banana parallax artwork.';
+        layerStack.innerHTML = '';
+        layerToggles.innerHTML = '';
+        btnDeleteScene.disabled = true;
+        return;
+      }
+
+      btnDeleteScene.disabled = false;
+      const target = (selectId && state.scenes.find(s => s.id === selectId))
+        || (state.currentScene && state.scenes.find(s => s.id === state.currentScene.id))
+        || state.scenes[0];
+      selectScene(target.id);
+    } catch (err) {
+      sceneTitle.textContent = 'Could not load scenes';
+      sceneSubtitle.textContent = err.message;
+    }
+  }
+
+  function renderSceneStrip() {
+    sceneStrip.innerHTML = '';
+    for (const scene of state.scenes) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'scene-card' + (state.currentScene && state.currentScene.id === scene.id ? ' is-selected' : '');
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', state.currentScene && state.currentScene.id === scene.id ? 'true' : 'false');
+      btn.dataset.sceneId = scene.id;
+
+      const thumb = document.createElement('img');
+      thumb.className = 'scene-thumb';
+      thumb.src = fileUrl(scene.id, 'scene.png');
+      thumb.alt = scene.label;
+      thumb.loading = 'lazy';
+
+      const textWrap = document.createElement('span');
+      textWrap.className = 'scene-card-text';
+
+      const lbl = document.createElement('span');
+      lbl.className = 'scene-card-label';
+      lbl.textContent = scene.label;
+
+      const meta = document.createElement('span');
+      meta.className = 'scene-card-meta';
+      meta.textContent = `${scene.layers ? scene.layers.length : 0} layers`;
+
+      textWrap.append(lbl, meta);
+      btn.append(thumb, textWrap);
+      btn.addEventListener('click', () => selectScene(scene.id));
+      sceneStrip.appendChild(btn);
+    }
+  }
+
+  function selectScene(sceneId) {
+    const scene = state.scenes.find(s => s.id === sceneId);
+    if (!scene) return;
+    state.currentScene = scene;
+
+    // Update film strip active highlight
+    for (const card of sceneStrip.querySelectorAll('.scene-card')) {
+      const active = card.dataset.sceneId === sceneId;
+      card.classList.toggle('is-selected', active);
+      card.setAttribute('aria-selected', active ? 'true' : 'false');
+    }
+
+    sceneTitle.textContent = scene.title;
+    sceneSubtitle.textContent = scene.subtitle;
+
+    // Build parallax layers
+    layerStack.innerHTML = '';
+    layerToggles.innerHTML = '';
+    state.layerEls = [];
+    state.layerVisible = [];
+
+    const layers = scene.layers || [];
+    layers.forEach((layer, idx) => {
+      const img = document.createElement('img');
+      img.className = 'parallax-layer';
+      img.src = fileUrl(scene.id, layer.fileName);
+      img.alt = layer.name;
+      img.draggable = false;
+      img.style.zIndex = String(idx + 1);
+      layerStack.appendChild(img);
+
+      state.layerEls.push({ el: img, info: layer });
+      state.layerVisible.push(true);
+
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'layer-chip';
+      chip.setAttribute('aria-pressed', 'true');
+      chip.innerHTML = `<span class="layer-idx">L${layer.index}</span><span></span>`;
+      chip.lastElementChild.textContent = layer.name;
+      chip.addEventListener('click', () => {
+        state.layerVisible[idx] = !state.layerVisible[idx];
+        img.classList.toggle('is-hidden-layer', !state.layerVisible[idx]);
+        chip.classList.toggle('is-off', !state.layerVisible[idx]);
+        chip.setAttribute('aria-pressed', state.layerVisible[idx] ? 'true' : 'false');
+      });
+      layerToggles.appendChild(chip);
+    });
+  }
+
+  // Pointer & touch parallax input
+  function updateTargetFromPointer(clientX, clientY) {
+    const rect = stageFrame.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
+    const ny = ((clientY - rect.top) / rect.height) * 2 - 1;
+    state.targetX = clamp(nx, -1, 1);
+    state.targetY = clamp(ny, -1, 1);
+    if (!state.hasInteracted) {
+      state.hasInteracted = true;
+      inputModeChip.classList.add('is-faded');
+    }
+  }
+
+  stageFrame.addEventListener('pointerdown', (e) => {
+    state.dragging = true;
+    stageFrame.setPointerCapture(e.pointerId);
+    updateTargetFromPointer(e.clientX, e.clientY);
+  });
+
+  stageFrame.addEventListener('pointermove', (e) => {
+    if (state.gyroEnabled && !state.dragging) return;
+    if (e.pointerType === 'mouse' || state.dragging) {
+      updateTargetFromPointer(e.clientX, e.clientY);
+    }
+  });
+
+  stageFrame.addEventListener('pointerup', (e) => {
+    state.dragging = false;
+    try { stageFrame.releasePointerCapture(e.pointerId); } catch {}
+  });
+
+  stageFrame.addEventListener('pointerleave', () => {
+    state.dragging = false;
+  });
+
+  // Mobile Gyroscope
+  function onDeviceOrientation(e) {
+    if (!state.gyroEnabled) return;
+    if (e.gamma == null || e.beta == null) return;
+    if (state.gyroBaseBeta == null) {
+      state.gyroBaseBeta = e.beta;
+      state.gyroBaseGamma = e.gamma;
+    }
+    const dx = clamp((e.gamma - state.gyroBaseGamma) / 26, -1, 1);
+    const dy = clamp((e.beta - state.gyroBaseBeta) / 22, -1, 1);
+    state.targetX = dx;
+    state.targetY = dy;
+  }
+
+  async function toggleGyro() {
+    if (state.gyroEnabled) {
+      state.gyroEnabled = false;
+      window.removeEventListener('deviceorientation', onDeviceOrientation);
+      btnGyro.classList.remove('is-active');
+      btnGyro.setAttribute('aria-pressed', 'false');
+      inputModeChip.textContent = 'Drag or hover to explore depth';
+      return;
+    }
+
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      try {
+        const perm = await DeviceOrientationEvent.requestPermission();
+        if (perm !== 'granted') {
+          inputModeChip.textContent = 'Gyroscope permission denied';
+          return;
+        }
+      } catch {
+        inputModeChip.textContent = 'Gyroscope unavailable';
+        return;
+      }
+    }
+
+    state.gyroBaseBeta = null;
+    state.gyroBaseGamma = null;
+    state.gyroEnabled = true;
+    window.addEventListener('deviceorientation', onDeviceOrientation);
+    btnGyro.classList.add('is-active');
+    btnGyro.setAttribute('aria-pressed', 'true');
+    inputModeChip.textContent = 'Gyroscope active — tilt device';
+  }
+
+  btnGyro.addEventListener('click', toggleGyro);
+
+  btnExplode.addEventListener('click', () => {
+    state.exploded = !state.exploded;
+    stageFrame.classList.toggle('is-exploded', state.exploded);
+    btnExplode.classList.toggle('is-active', state.exploded);
+    btnExplode.setAttribute('aria-pressed', state.exploded ? 'true' : 'false');
+  });
+
+  btnDrift.addEventListener('click', () => {
+    state.idleDrift = !state.idleDrift;
+    btnDrift.classList.toggle('is-active', state.idleDrift);
+    btnDrift.setAttribute('aria-pressed', state.idleDrift ? 'true' : 'false');
+  });
+
+  btnCinema.addEventListener('click', () => {
+    state.cinema = !state.cinema;
+    stageFrame.classList.toggle('is-cinema', state.cinema);
+    btnCinema.classList.toggle('is-active', state.cinema);
+    btnCinema.setAttribute('aria-pressed', state.cinema ? 'true' : 'false');
+  });
+
+  btnRecenter.addEventListener('click', () => {
+    state.targetX = 0;
+    state.targetY = 0;
+    state.gyroBaseBeta = null;
+    state.gyroBaseGamma = null;
+  });
+
+  depthSlider.addEventListener('input', () => {
+    const pct = Number(depthSlider.value);
+    state.depthScale = pct / 100;
+    depthValue.textContent = `${pct}%`;
+  });
+
+  btnDeleteScene.addEventListener('click', async () => {
+    if (!state.currentScene) return;
+    const target = state.currentScene;
+    if (!window.confirm(`Delete "${target.title}" from local storage?`)) return;
+    try {
+      const res = await fetch(`/api/scenes/${encodeURIComponent(target.id)}`, { method: 'DELETE' });
+      if (res.ok || res.status === 204) {
+        state.currentScene = null;
+        await loadScenes();
+      }
+    } catch (err) {
+      window.alert('Could not delete scene: ' + err.message);
+    }
+  });
+
+  // Animation loop
+  function renderFrame(ts) {
+    let goalX = state.targetX;
+    let goalY = state.targetY;
+
+    if (state.idleDrift && !state.dragging && !state.gyroEnabled) {
+      const t = ts * 0.00055;
+      goalX = clamp(goalX + Math.sin(t) * 0.24, -1, 1);
+      goalY = clamp(goalY + Math.cos(t * 0.78) * 0.14, -1, 1);
+    }
+
+    state.currentX += (goalX - state.currentX) * 0.09;
+    state.currentY += (goalY - state.currentY) * 0.09;
+
+    const maxShiftX = 44 * state.depthScale;
+    const maxShiftY = 26 * state.depthScale;
+
+    if (state.exploded) {
+      const rotY = state.currentX * 22 + 12;
+      const rotX = -state.currentY * 14 + 6;
+      stageWorld.style.transform = `scale(0.84) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg)`;
+    } else {
+      stageWorld.style.transform = 'none';
+    }
+
+    for (const item of state.layerEls) {
+      const d = item.info.depth ?? 0.5;
+      const tx = -state.currentX * maxShiftX * d;
+      const ty = -state.currentY * maxShiftY * d;
+      const overscan = state.exploded ? 1.0 : 1 + Math.min(0.18, d * 0.095 * state.depthScale);
+      const tz = state.exploded ? (item.info.zSep ?? 0) : 0;
+      item.el.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, ${tz}px) scale(${overscan.toFixed(4)})`;
+    }
+
+    const fmtX = (state.currentX >= 0 ? '+' : '') + state.currentX.toFixed(2);
+    const fmtY = (state.currentY >= 0 ? '+' : '') + state.currentY.toFixed(2);
+    telemetryChip.textContent = `X ${fmtX} · Y ${fmtY}`;
+
+    requestAnimationFrame(renderFrame);
+  }
+  requestAnimationFrame(renderFrame);
+
+  // Prompt Composer & Decision 1 Guardrail UI
+  promptInput.addEventListener('input', () => {
+    charCounter.textContent = `${promptInput.value.length} / 600`;
+  });
+
+  document.querySelectorAll('.preset-chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      promptInput.value = chip.dataset.prompt || '';
+      charCounter.textContent = `${promptInput.value.length} / 600`;
+      promptInput.focus();
+    });
+  });
+
+  function setBusy(busy) {
+    btnCheck.disabled = busy;
+    btnGenerate.disabled = busy;
+    promptInput.disabled = busy;
+  }
+
+  function resetSteps() {
+    pipelineSteps.querySelectorAll('.step-item').forEach((el) => {
+      el.classList.remove('is-active', 'is-done', 'is-blocked');
+    });
+  }
+
+  function setStepState(stepKey, cls) {
+    const el = pipelineSteps.querySelector(`[data-step="${stepKey}"]`);
+    if (el) el.classList.add(cls);
+  }
+
+  function renderVerdict(verdict) {
+    if (!verdict) {
+      verdictGrid.classList.add('is-hidden');
+      return;
+    }
+    verdictGrid.classList.remove('is-hidden');
+
+    const nsfwPct = Math.round((verdict.nsfwProbability || 0) * 100);
+    const injPct = Math.round((verdict.injectionProbability || 0) * 100);
+    const validPct = Math.round((verdict.validSceneProbability || 0) * 100);
+
+    metricNsfw.textContent = `${nsfwPct}%`;
+    barNsfw.style.width = `${nsfwPct}%`;
+    barNsfw.className = 'metric-fill ' + (nsfwPct >= 45 ? 'is-risk' : 'is-safe');
+
+    metricInjection.textContent = `${injPct}%`;
+    barInjection.style.width = `${injPct}%`;
+    barInjection.className = 'metric-fill ' + (injPct >= 45 ? 'is-risk' : 'is-safe');
+
+    metricValid.textContent = `${validPct}%`;
+    barValid.style.width = `${validPct}%`;
+    barValid.className = 'metric-fill ' + (validPct < 30 ? 'is-risk' : 'is-safe');
+  }
+
+  function updateStatusBanner(text, tone = 'neutral') {
+    statusMessage.textContent = text;
+    statusBanner.classList.remove('is-ok', 'is-blocked');
+    if (tone === 'ok') statusBanner.classList.add('is-ok');
+    if (tone === 'blocked') statusBanner.classList.add('is-blocked');
+  }
+
+  function applyJobStatus(job) {
+    pipelinePanel.classList.remove('is-hidden');
+    resetSteps();
+    renderVerdict(job.guardrail);
+
+    switch (job.state) {
+      case 'QUEUED':
+      case 'CHECKING_SAFETY':
+        setStepState('safety', 'is-active');
+        updateStatusBanner(job.message || 'Checking with Gemini Decision 1…');
+        break;
+      case 'CRAFTING_PROMPT':
+        setStepState('safety', 'is-done');
+        setStepState('craft', 'is-active');
+        updateStatusBanner(job.message);
+        break;
+      case 'GENERATING_SCENE':
+        setStepState('safety', 'is-done');
+        setStepState('craft', 'is-done');
+        setStepState('paint', 'is-active');
+        updateStatusBanner(job.message);
+        break;
+      case 'DECOMPOSING_LAYERS':
+        setStepState('safety', 'is-done');
+        setStepState('craft', 'is-done');
+        setStepState('paint', 'is-done');
+        setStepState('decompose', 'is-active');
+        updateStatusBanner(job.message);
+        break;
+      case 'COMPLETED':
+        setStepState('safety', 'is-done');
+        setStepState('craft', 'is-done');
+        setStepState('paint', 'is-done');
+        setStepState('decompose', 'is-done');
+        updateStatusBanner(job.message, 'ok');
+        break;
+      case 'BLOCKED':
+        setStepState('safety', 'is-blocked');
+        updateStatusBanner(job.message || 'Blocked by Gemini Decision 1.', 'blocked');
+        break;
+      case 'FAILED':
+        updateStatusBanner(job.error || job.message || 'Generation failed.', 'blocked');
+        break;
+    }
+  }
+
+  btnCheck.addEventListener('click', async () => {
+    const prompt = promptInput.value.trim();
+    if (!prompt) {
+      pipelinePanel.classList.remove('is-hidden');
+      resetSteps();
+      renderVerdict(null);
+      updateStatusBanner('Enter a scene description first.', 'blocked');
+      return;
+    }
+
+    setBusy(true);
+    pipelinePanel.classList.remove('is-hidden');
+    resetSteps();
+    setStepState('safety', 'is-active');
+    renderVerdict(null);
+    updateStatusBanner('Evaluating prompt with Gemini Decision 1…');
+
+    try {
+      const res = await fetch('/api/scenes/check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || data.error || 'Safety check failed.');
+      }
+      resetSteps();
+      renderVerdict(data);
+      if (data.allowed) {
+        setStepState('safety', 'is-done');
+        updateStatusBanner(data.reason || 'Approved by Gemini Decision 1.', 'ok');
+      } else {
+        setStepState('safety', 'is-blocked');
+        updateStatusBanner(data.reason || 'Blocked by Gemini Decision 1.', 'blocked');
+      }
+    } catch (err) {
+      resetSteps();
+      setStepState('safety', 'is-blocked');
+      updateStatusBanner(err.message, 'blocked');
+    } finally {
+      setBusy(false);
+    }
+  });
+
+  composerForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const prompt = promptInput.value.trim();
+    if (!prompt) {
+      pipelinePanel.classList.remove('is-hidden');
+      resetSteps();
+      renderVerdict(null);
+      updateStatusBanner('Enter a scene description to generate.', 'blocked');
+      return;
+    }
+
+    setBusy(true);
+    pipelinePanel.classList.remove('is-hidden');
+    resetSteps();
+    setStepState('safety', 'is-active');
+    renderVerdict(null);
+    updateStatusBanner('Submitting to Gemini Decision 1 guardrail…');
+
+    try {
+      const res = await fetch('/api/scenes/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || data.message || 'Could not start generation.');
+      }
+      state.activeJobId = data.jobId;
+      applyJobStatus(data);
+      pollJob(data.jobId);
+    } catch (err) {
+      resetSteps();
+      updateStatusBanner(err.message, 'blocked');
+      setBusy(false);
+    }
+  });
+
+  async function pollJob(jobId) {
+    if (state.pollTimer) clearTimeout(state.pollTimer);
+    try {
+      const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`);
+      if (!res.ok) throw new Error('Job status unavailable.');
+      const job = await res.json();
+      applyJobStatus(job);
+
+      if (job.state === 'COMPLETED') {
+        setBusy(false);
+        if (job.scene && job.scene.id) {
+          await loadScenes(job.scene.id);
+          stageFrame.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        return;
+      }
+
+      if (job.state === 'BLOCKED' || job.state === 'FAILED') {
+        setBusy(false);
+        return;
+      }
+
+      state.pollTimer = setTimeout(() => pollJob(jobId), 1200);
+    } catch (err) {
+      updateStatusBanner(err.message, 'blocked');
+      setBusy(false);
+    }
+  }
+
+  // Boot
+  loadHealth();
+  loadScenes();
+})();

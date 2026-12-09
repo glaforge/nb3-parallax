@@ -1,0 +1,45 @@
+{
+  "id": "wild-west",
+  "label": "Wild West",
+  "title": "The Good, The Ripe & The Peely",
+  "subtitle": "Three banana cowboys & cowgirls riding across the sunlit desert amidst Joshua trees and red mesas.",
+  "userPrompt": "Three banana cowboys and cowgirls riding horses in the American West desert with Joshua trees and mountains in the back, classic Western cinema style",
+  "createdAt": "2026-12-08T19:05:00Z",
+  "layers": [
+    {
+      "index": 0,
+      "name": "Desert Sky & Red Mesas",
+      "depth": 0.12,
+      "zSep": -120,
+      "fileName": "layer_0.png"
+    },
+    {
+      "index": 1,
+      "name": "Joshua Trees & Trail",
+      "depth": 0.36,
+      "zSep": -40,
+      "fileName": "layer_1.png"
+    },
+    {
+      "index": 2,
+      "name": "The Three Banana Riders",
+      "depth": 0.72,
+      "zSep": 40,
+      "fileName": "layer_2.png"
+    },
+    {
+      "index": 3,
+      "name": "Foreground Scrub & Rocks",
+      "depth": 1.15,
+      "zSep": 120,
+      "fileName": "layer_3.png"
+    }
+  ],
+  "guardrail": {
+    "allowed": true,
+    "nsfwProbability": 0.01,
+    "injectionProbability": 0.01,
+    "validSceneProbability": 0.99,
+    "reason": "Pre-seeded studio classic."
+  }
+}

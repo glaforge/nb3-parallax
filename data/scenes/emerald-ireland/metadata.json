@@ -1,0 +1,45 @@
+{
+  "id": "emerald-ireland",
+  "label": "Emerald Ireland",
+  "title": "Bananas of the Emerald Isle",
+  "subtitle": "Three jovial bananas playing fiddle, tin whistle & bodhr\u00e1n along rolling Irish hills and stone cottages.",
+  "userPrompt": "Three bananas in a lush green Irish countryside with stone cottages, rolling emerald hills, shamrocks, and rainbows",
+  "createdAt": "2026-12-08T19:06:00Z",
+  "layers": [
+    {
+      "index": 0,
+      "name": "Celtic Sky & Rainbow",
+      "depth": 0.12,
+      "zSep": -120,
+      "fileName": "layer_0.png"
+    },
+    {
+      "index": 1,
+      "name": "Stone Cottages & Stone Walls",
+      "depth": 0.36,
+      "zSep": -40,
+      "fileName": "layer_1.png"
+    },
+    {
+      "index": 2,
+      "name": "The Three Irish Bananas",
+      "depth": 0.72,
+      "zSep": 40,
+      "fileName": "layer_2.png"
+    },
+    {
+      "index": 3,
+      "name": "Clover & Wildflowers",
+      "depth": 1.15,
+      "zSep": 120,
+      "fileName": "layer_3.png"
+    }
+  ],
+  "guardrail": {
+    "allowed": true,
+    "nsfwProbability": 0.01,
+    "injectionProbability": 0.01,
+    "validSceneProbability": 0.99,
+    "reason": "Pre-seeded studio classic."
+  }
+}
