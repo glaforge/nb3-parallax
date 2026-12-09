@@ -1,13 +1,10 @@
 package studio.service;
 
-import static io.github.glaforge.gemini.schema.GSchema.arr;
-import static io.github.glaforge.gemini.schema.GSchema.obj;
-import static io.github.glaforge.gemini.schema.GSchema.str;
-
 import io.github.glaforge.gemini.interactions.GeminiInteractionsClient;
 import io.github.glaforge.gemini.interactions.model.Interaction;
 import io.github.glaforge.gemini.interactions.model.InteractionParams;
 import io.github.glaforge.gemini.interactions.model.ModelOption;
+import io.github.glaforge.gemini.schema.GSchema;
 import io.github.glaforge.gemini.schema.Schema;
 import io.micronaut.json.JsonMapper;
 import jakarta.inject.Singleton;
@@ -58,14 +55,7 @@ public class PromptCrafterService {
         layers reconstructs the exact original scene.
         """;
 
-    private static final Schema PLAN_SCHEMA = obj()
-        .reqProp("label", str().desc("Short 2-3 word navigation button label (e.g. 'Tokyo Neon', 'Alpine Express')"))
-        .reqProp("title", str().desc("Evocative 2-6 word title for the scene"))
-        .reqProp("subtitle", str().desc("Concise one-line cinematic subtitle referencing the three bananas and the setting"))
-        .reqProp("scenePrompt", str().desc("Rich 16:9 widescreen painterly image generation prompt starring the three anthropomorphic yellow bananas and clearly describing all 4 parallax depth planes"))
-        .reqProp("decomposePrompt", str().desc("Explicit 4-layer full-canvas registered PNG decomposition instructions for Nano Banana 3"))
-        .reqProp("layerNames", arr().items(str()).minItems(4).maxItems(4).desc("Exactly 4 concise human-readable names for Layer 0 (far) through Layer 3 (foreground)"))
-        .addProps(false);
+    private static final Schema PLAN_SCHEMA = GSchema.fromClass(CraftedScenePlan.class);
 
     private final Optional<GeminiInteractionsClient> clientOptional;
     private final JsonMapper jsonMapper;

@@ -3,12 +3,24 @@ package studio.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.glaforge.gemini.schema.GSchema;
 import java.util.List;
 import java.util.Locale;
 import org.junit.jupiter.api.Test;
 import studio.model.CraftedScenePlan;
 
 class PromptCrafterServiceTest {
+
+    @Test
+    void derivesAnnotatedSchemaFromCraftedScenePlanRecord() {
+        String json = GSchema.toJson(GSchema.fromClass(CraftedScenePlan.class));
+        assertTrue(json.contains("\"additionalProperties\" : false"), json);
+        assertTrue(json.contains("\"required\""), json);
+        assertTrue(json.contains("\"minItems\" : 4"), json);
+        assertTrue(json.contains("\"maxItems\" : 4"), json);
+        assertTrue(json.contains("navigation button label"), json);
+        assertTrue(json.contains("layerNames"), json);
+    }
 
     @Test
     void enforcesThreeBananasWhenMissingFromPrompt() {
