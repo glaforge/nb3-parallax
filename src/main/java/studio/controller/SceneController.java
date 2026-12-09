@@ -2,7 +2,9 @@ package studio.controller;
 
 import io.github.glaforge.gemini.interactions.GeminiInteractionsClient;
 import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
 import io.micronaut.http.MediaType;
 import io.micronaut.http.annotation.Body;
 import io.micronaut.http.annotation.Controller;
@@ -19,6 +21,7 @@ import studio.model.GenerateRequest;
 import studio.model.GuardrailVerdict;
 import studio.model.JobStatus;
 import studio.model.SceneMetadata;
+import studio.service.AdminAuthService;
 import studio.service.SafetyGuardrailService;
 import studio.service.SceneGenerationService;
 import studio.service.SceneStorageService;
@@ -32,17 +35,20 @@ public class SceneController {
     private final SceneStorageService storageService;
     private final SafetyGuardrailService guardrailService;
     private final SceneGenerationService generationService;
+    private final AdminAuthService adminAuthService;
     private final boolean apiKeyConfigured;
 
     public SceneController(
         SceneStorageService storageService,
         SafetyGuardrailService guardrailService,
         SceneGenerationService generationService,
+        AdminAuthService adminAuthService,
         Optional<GeminiInteractionsClient> clientOptional
     ) {
         this.storageService = storageService;
         this.guardrailService = guardrailService;
         this.generationService = generationService;
+        this.adminAuthService = adminAuthService;
         this.apiKeyConfigured = clientOptional.isPresent();
     }
 
@@ -117,7 +123,15 @@ public class SceneController {
 
     @Delete("/scenes/{id}")
     @ExecuteOn(TaskExecutors.BLOCKING)
-    public HttpResponse<?> deleteScene(@PathVariable String id) {
+    public HttpResponse<?> deleteScene(HttpRequest<?> request, @PathVariable String id) {
+        if (!adminAuthService.isConfigured()) {
+            return HttpResponse.status(HttpStatus.FORBIDDEN)
+                .body(Map.of("error", "Admin password is not configured."));
+        }
+        if (!adminAuthService.isAuthenticated(request)) {
+            return HttpResponse.unauthorized()
+                .body(Map.of("error", "Admin authentication required."));
+        }
         boolean deleted = storageService.deleteScene(id);
         return deleted ? HttpResponse.noContent() : HttpResponse.notFound();
     }

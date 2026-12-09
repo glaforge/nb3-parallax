@@ -2,10 +2,12 @@ package studio;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.micronaut.core.type.Argument;
+import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
@@ -13,6 +15,7 @@ import io.micronaut.http.MediaType;
 import io.micronaut.http.client.HttpClient;
 import io.micronaut.http.client.annotation.Client;
 import io.micronaut.http.client.exceptions.HttpClientResponseException;
+import io.micronaut.http.cookie.Cookie;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import io.micronaut.test.support.TestPropertyProvider;
 import jakarta.inject.Inject;
@@ -23,14 +26,18 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import studio.model.AdminLoginRequest;
 import studio.model.GenerateRequest;
 import studio.model.LayerInfo;
 import studio.model.SceneMetadata;
+import studio.service.AdminAuthService;
 import studio.service.SceneStorageService;
 
 @MicronautTest
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SceneControllerTest implements TestPropertyProvider {
+
+    private static final String TEST_ADMIN_PASSWORD = "test-banana-secret-pw";
 
     private final Path tempStorageDir;
 
@@ -42,6 +49,7 @@ class SceneControllerTest implements TestPropertyProvider {
     public Map<String, String> getProperties() {
         return Map.of(
             "studio.storage-dir", tempStorageDir.toString(),
+            "studio.admin-password", TEST_ADMIN_PASSWORD,
             "micronaut.server.port", "-1"
         );
     }
@@ -60,10 +68,30 @@ class SceneControllerTest implements TestPropertyProvider {
             Argument.mapOf(String.class, Object.class)
         );
         assertEquals("UP", body.get("status"));
+        assertEquals("local", body.get("storageMode"));
     }
 
     @Test
-    void savesListsServesAndDeletesSceneSafely() {
+    void dedicatedSceneUrlAndHiddenAdminPageReturnHtml() {
+        HttpResponse<String> scenePage = client.toBlocking().exchange(
+            HttpRequest.GET("/scenes/test-scene"),
+            String.class
+        );
+        assertEquals(HttpStatus.OK, scenePage.getStatus());
+        assertTrue(scenePage.body().contains("Banana Parallax Studio"));
+        assertTrue(!scenePage.body().contains("btn-delete-scene"));
+
+        HttpResponse<String> adminPage = client.toBlocking().exchange(
+            HttpRequest.GET("/admin"),
+            String.class
+        );
+        assertEquals(HttpStatus.OK, adminPage.getStatus());
+        assertTrue(adminPage.body().contains("Studio Admin"));
+        assertEquals("noindex, nofollow", adminPage.header("X-Robots-Tag"));
+    }
+
+    @Test
+    void savesListsServesAndProtectsDeleteWithAdminAuth() {
         byte[] dummyPng = new byte[]{(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
         SceneMetadata meta = new SceneMetadata(
             "test-tokyo",
@@ -104,9 +132,51 @@ class SceneControllerTest implements TestPropertyProvider {
         );
         assertEquals(HttpStatus.NOT_FOUND, notAllowed.getStatus());
 
-        // Delete scene
+        // Reject unauthenticated delete and admin scene list
+        HttpClientResponseException unauthDelete = assertThrows(
+            HttpClientResponseException.class,
+            () -> client.toBlocking().exchange(HttpRequest.DELETE("/api/scenes/test-tokyo"))
+        );
+        assertEquals(HttpStatus.UNAUTHORIZED, unauthDelete.getStatus());
+
+        HttpClientResponseException unauthAdminList = assertThrows(
+            HttpClientResponseException.class,
+            () -> client.toBlocking().exchange(HttpRequest.GET("/api/admin/scenes"))
+        );
+        assertEquals(HttpStatus.UNAUTHORIZED, unauthAdminList.getStatus());
+
+        // Reject wrong password
+        HttpClientResponseException badLogin = assertThrows(
+            HttpClientResponseException.class,
+            () -> client.toBlocking().exchange(
+                HttpRequest.POST("/api/admin/login", new AdminLoginRequest("wrong-password"))
+            )
+        );
+        assertEquals(HttpStatus.UNAUTHORIZED, badLogin.getStatus());
+
+        // Sign in with valid password and obtain session cookie
+        HttpResponse<Map<String, Object>> loginResp = client.toBlocking().exchange(
+            HttpRequest.POST("/api/admin/login", new AdminLoginRequest(TEST_ADMIN_PASSWORD)),
+            Argument.mapOf(String.class, Object.class)
+        );
+        assertEquals(HttpStatus.OK, loginResp.getStatus());
+        String setCookie = loginResp.header(HttpHeaders.SET_COOKIE);
+        assertNotNull(setCookie);
+        assertTrue(setCookie.contains(AdminAuthService.SESSION_COOKIE_NAME + "="));
+        String cookiePair = setCookie.split(";", 2)[0];
+        String cookieValue = cookiePair.substring(cookiePair.indexOf('=') + 1);
+        Cookie sessionCookie = Cookie.of(AdminAuthService.SESSION_COOKIE_NAME, cookieValue);
+
+        // Authenticated admin list works
+        List<SceneMetadata> adminScenes = client.toBlocking().retrieve(
+            HttpRequest.GET("/api/admin/scenes").cookie(sessionCookie),
+            Argument.listOf(SceneMetadata.class)
+        );
+        assertTrue(adminScenes.stream().anyMatch(s -> "test-tokyo".equals(s.id())));
+
+        // Authenticated admin delete works
         HttpResponse<?> deleteResp = client.toBlocking().exchange(
-            HttpRequest.DELETE("/api/scenes/test-tokyo")
+            HttpRequest.DELETE("/api/admin/scenes/test-tokyo").cookie(sessionCookie)
         );
         assertEquals(HttpStatus.NO_CONTENT, deleteResp.getStatus());
     }

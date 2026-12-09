@@ -40,7 +40,7 @@
   const btnDrift = document.getElementById('btn-drift');
   const btnCinema = document.getElementById('btn-cinema');
   const btnRecenter = document.getElementById('btn-recenter');
-  const btnDeleteScene = document.getElementById('btn-delete-scene');
+  const btnCopyLink = document.getElementById('btn-copy-link');
   const depthSlider = document.getElementById('depth-slider');
   const depthValue = document.getElementById('depth-value');
   const layerToggles = document.getElementById('layer-toggles');
@@ -71,10 +71,39 @@
     return `/api/scenes/${encodeURIComponent(sceneId)}/files/${encodeURIComponent(fileName)}`;
   }
 
+  function scenePath(sceneId) {
+    return `/scenes/${encodeURIComponent(sceneId)}`;
+  }
+
+  function sceneIdFromPathname() {
+    const match = window.location.pathname.match(/^\/scenes\/([^/]+)\/?$/);
+    if (!match) return null;
+    try {
+      return decodeURIComponent(match[1]);
+    } catch {
+      return match[1];
+    }
+  }
+
+  let storageLabel = 'stored';
+
+  function updateSceneCountPill() {
+    const n = state.scenes.length;
+    sceneCountPill.textContent = `${n} ${n === 1 ? 'scene' : 'scenes'} ${storageLabel}`;
+  }
+
   async function loadHealth() {
     try {
       const res = await fetch('/api/health');
       const data = await res.json();
+      if (data.storageMode === 'gcs') {
+        storageLabel = 'in Cloud Storage';
+      } else if (data.storageMode === 'local') {
+        storageLabel = 'stored locally';
+      }
+      if (state.scenes.length > 0) {
+        updateSceneCountPill();
+      }
       if (data.apiKeyConfigured) {
         apiStatusPill.textContent = 'Decision 1 + Nano Banana 3 Ready';
         apiStatusPill.classList.add('is-ok');
@@ -88,12 +117,12 @@
     }
   }
 
-  async function loadScenes(selectId = null) {
+  async function loadScenes(selectId = null, { historyMode = 'replace' } = {}) {
     try {
       const res = await fetch('/api/scenes');
       if (!res.ok) throw new Error('Failed to load scenes');
       state.scenes = await res.json();
-      sceneCountPill.textContent = `${state.scenes.length} ${state.scenes.length === 1 ? 'scene' : 'scenes'} stored locally`;
+      updateSceneCountPill();
       renderSceneStrip();
 
       if (state.scenes.length === 0) {
@@ -101,15 +130,15 @@
         sceneSubtitle.textContent = 'Describe a scene below to generate your first 4-layer banana parallax artwork.';
         layerStack.innerHTML = '';
         layerToggles.innerHTML = '';
-        btnDeleteScene.disabled = true;
+        btnCopyLink.disabled = true;
         return;
       }
 
-      btnDeleteScene.disabled = false;
+      btnCopyLink.disabled = false;
       const target = (selectId && state.scenes.find(s => s.id === selectId))
         || (state.currentScene && state.scenes.find(s => s.id === state.currentScene.id))
         || state.scenes[0];
-      selectScene(target.id);
+      selectScene(target.id, { historyMode });
     } catch (err) {
       sceneTitle.textContent = 'Could not load scenes';
       sceneSubtitle.textContent = err.message;
@@ -119,12 +148,12 @@
   function renderSceneStrip() {
     sceneStrip.innerHTML = '';
     for (const scene of state.scenes) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'scene-card' + (state.currentScene && state.currentScene.id === scene.id ? ' is-selected' : '');
-      btn.setAttribute('role', 'tab');
-      btn.setAttribute('aria-selected', state.currentScene && state.currentScene.id === scene.id ? 'true' : 'false');
-      btn.dataset.sceneId = scene.id;
+      const link = document.createElement('a');
+      link.href = scenePath(scene.id);
+      link.className = 'scene-card' + (state.currentScene && state.currentScene.id === scene.id ? ' is-selected' : '');
+      link.setAttribute('role', 'tab');
+      link.setAttribute('aria-selected', state.currentScene && state.currentScene.id === scene.id ? 'true' : 'false');
+      link.dataset.sceneId = scene.id;
 
       const thumb = document.createElement('img');
       thumb.className = 'scene-thumb';
@@ -144,16 +173,31 @@
       meta.textContent = `${scene.layers ? scene.layers.length : 0} layers`;
 
       textWrap.append(lbl, meta);
-      btn.append(thumb, textWrap);
-      btn.addEventListener('click', () => selectScene(scene.id));
-      sceneStrip.appendChild(btn);
+      link.append(thumb, textWrap);
+      link.addEventListener('click', (e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+          return;
+        }
+        e.preventDefault();
+        selectScene(scene.id, { historyMode: 'push' });
+      });
+      sceneStrip.appendChild(link);
     }
   }
 
-  function selectScene(sceneId) {
+  function selectScene(sceneId, { historyMode = 'none' } = {}) {
     const scene = state.scenes.find(s => s.id === sceneId);
     if (!scene) return;
     state.currentScene = scene;
+
+    // Sync dedicated scene URL and document title
+    document.title = `${scene.title} — Banana Parallax Studio`;
+    const targetUrl = scenePath(scene.id);
+    if (historyMode === 'push' && window.location.pathname !== targetUrl) {
+      window.history.pushState({ sceneId: scene.id }, '', targetUrl);
+    } else if (historyMode === 'replace' && window.location.pathname !== targetUrl) {
+      window.history.replaceState({ sceneId: scene.id }, '', targetUrl);
+    }
 
     // Update film strip active highlight
     for (const card of sceneStrip.querySelectorAll('.scene-card')) {
@@ -317,18 +361,31 @@
     depthValue.textContent = `${pct}%`;
   });
 
-  btnDeleteScene.addEventListener('click', async () => {
+  let copyResetTimer = null;
+  btnCopyLink.addEventListener('click', async () => {
     if (!state.currentScene) return;
-    const target = state.currentScene;
-    if (!window.confirm(`Delete "${target.title}" from local storage?`)) return;
+    const url = new URL(scenePath(state.currentScene.id), window.location.origin).href;
     try {
-      const res = await fetch(`/api/scenes/${encodeURIComponent(target.id)}`, { method: 'DELETE' });
-      if (res.ok || res.status === 204) {
-        state.currentScene = null;
-        await loadScenes();
-      }
-    } catch (err) {
-      window.alert('Could not delete scene: ' + err.message);
+      await navigator.clipboard.writeText(url);
+      btnCopyLink.textContent = 'Link Copied!';
+      btnCopyLink.classList.add('is-active');
+    } catch {
+      window.prompt('Copy scene URL:', url);
+      return;
+    }
+    if (copyResetTimer) clearTimeout(copyResetTimer);
+    copyResetTimer = setTimeout(() => {
+      btnCopyLink.textContent = 'Copy Scene Link';
+      btnCopyLink.classList.remove('is-active');
+    }, 1800);
+  });
+
+  window.addEventListener('popstate', () => {
+    const id = sceneIdFromPathname();
+    if (id && state.scenes.some(s => s.id === id)) {
+      selectScene(id, { historyMode: 'none' });
+    } else if (state.scenes.length > 0) {
+      selectScene(state.scenes[0].id, { historyMode: 'none' });
     }
   });
 
@@ -575,7 +632,7 @@
       if (job.state === 'COMPLETED') {
         setBusy(false);
         if (job.scene && job.scene.id) {
-          await loadScenes(job.scene.id);
+          await loadScenes(job.scene.id, { historyMode: 'push' });
           stageFrame.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
         return;
@@ -595,5 +652,5 @@
 
   // Boot
   loadHealth();
-  loadScenes();
+  loadScenes(sceneIdFromPathname(), { historyMode: 'replace' });
 })();

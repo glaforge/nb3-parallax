@@ -10,6 +10,7 @@ public class StudioConfig {
     private String storageDir = "data/scenes";
     private String gcsBucket = "";
     private String gcsPrefix = "scenes";
+    private String adminPassword = "";
     private double nsfwThreshold = 0.45;
     private double injectionThreshold = 0.45;
 
@@ -35,6 +36,14 @@ public class StudioConfig {
 
     public void setGcsPrefix(String gcsPrefix) {
         this.gcsPrefix = gcsPrefix;
+    }
+
+    public String getAdminPassword() {
+        return adminPassword;
+    }
+
+    public void setAdminPassword(String adminPassword) {
+        this.adminPassword = adminPassword;
     }
 
     public double getNsfwThreshold() {

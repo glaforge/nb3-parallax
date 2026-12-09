@@ -28,11 +28,14 @@ mvn mn:run
 
 Then open **http://localhost:8080** in your browser.
 
-You can customize the port or storage directory via environment variables:
+You can customize the port, storage directory, or admin password via environment variables:
 
 ```bash
-PORT=8080 STUDIO_STORAGE_DIR=data/scenes mvn mn:run
+PORT=8080 STUDIO_STORAGE_DIR=data/scenes STUDIO_ADMIN_PASSWORD="your-admin-password" mvn mn:run
 ```
+
+- Each scene has its own shareable URL at `/scenes/{id}`.
+- Scene deletion is moved to the hidden `/admin` page (not linked from the main UI) and protected by `STUDIO_ADMIN_PASSWORD` (both `/admin` and `DELETE /api/scenes/{id}` fail closed when `STUDIO_ADMIN_PASSWORD` is unset).
 
 Or build and run the shaded executable JAR:
 
@@ -82,16 +85,18 @@ You can deploy the prebuilt shaded JAR directly to Cloud Run on the managed `jav
      --no-cpu-throttling \
      --session-affinity \
      --timeout=300 \
-     --set-env-vars=STUDIO_GCS_BUCKET=YOUR_GCS_BUCKET,STUDIO_GCS_PREFIX=scenes \
+     --set-env-vars=STUDIO_GCS_BUCKET=YOUR_GCS_BUCKET,STUDIO_GCS_PREFIX=scenes,STUDIO_ADMIN_PASSWORD=YOUR_ADMIN_PASSWORD \
      --set-secrets=GEMINI_API_KEY=GEMINI_API_KEY:latest
    ```
 
-   > **Note:** Ensure the Cloud Run runtime service account has access to `gs://YOUR_GCS_BUCKET` and `roles/secretmanager.secretAccessor` on the `GEMINI_API_KEY` secret. `.gcloudignore` restricts the `--no-build` upload strictly to `target/banana-parallax-studio-1.0.0.jar`.
+   > **Note:** Ensure the Cloud Run runtime service account has access to `gs://YOUR_GCS_BUCKET` and `roles/secretmanager.secretAccessor` on the `GEMINI_API_KEY` secret. For production, you can also store `STUDIO_ADMIN_PASSWORD` in Secret Manager and bind it via `--set-secrets`. `.gcloudignore` restricts the `--no-build` upload strictly to `target/banana-parallax-studio-1.0.0.jar`.
 
-## REST API Endpoints
+## Routes & REST API Endpoints
 
 | Method | Path | Description |
 | --- | --- | --- |
+| `GET` | `/scenes/{id}` | Dedicated shareable URL for a specific 4-layer scene |
+| `GET` | `/admin` | Hidden password-protected scene management console (`noindex`) |
 | `GET` | `/api/health` | Health status, API key status, storage mode (`local` or `gcs`), and stored scene count |
 | `GET` | `/api/scenes` | List all stored 4-layer scenes |
 | `GET` | `/api/scenes/{id}` | Fetch metadata for a single scene |
@@ -99,4 +104,8 @@ You can deploy the prebuilt shaded JAR directly to Cloud Run on the managed `jav
 | `POST` | `/api/scenes/check` | Run Gemini Decision 1 safety & prompt-injection check |
 | `POST` | `/api/scenes/generate` | Start async 4-stage scene generation job (`202 Accepted`) |
 | `GET` | `/api/jobs/{jobId}` | Poll generation job progress and Decision 1 verdict |
-| `DELETE` | `/api/scenes/{id}` | Delete a stored scene |
+| `DELETE` | `/api/scenes/{id}` | Delete a stored scene (requires admin auth) |
+| `POST` | `/api/admin/login` | Authenticate with `STUDIO_ADMIN_PASSWORD` and issue `HttpOnly` session cookie |
+| `POST` | `/api/admin/logout` | Clear admin session cookie |
+| `GET` | `/api/admin/scenes` | List stored scenes for admin console (requires admin auth) |
+| `DELETE` | `/api/admin/scenes/{id}` | Delete a stored scene from admin console (requires admin auth) |
