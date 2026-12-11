@@ -54,6 +54,8 @@
   const btnGyro = document.getElementById('btn-gyro');
   const btnFullscreen = document.getElementById('btn-fullscreen');
   const btnFullscreenHud = document.getElementById('btn-fullscreen-hud');
+  const btnPrevScene = document.getElementById('btn-prev-scene');
+  const btnNextScene = document.getElementById('btn-next-scene');
   const btnExplode = document.getElementById('btn-explode');
   const btnDrift = document.getElementById('btn-drift');
   const btnCinema = document.getElementById('btn-cinema');
@@ -152,6 +154,7 @@
         layerToggles.innerHTML = '';
         btnCopyLink.disabled = true;
         if (btnDownloadGif) btnDownloadGif.disabled = true;
+        updateSceneNavButtons();
         return;
       }
 
@@ -222,11 +225,22 @@
     }
 
     // Update film strip active highlight
+    let selectedCard = null;
     for (const card of sceneStrip.querySelectorAll('.scene-card')) {
       const active = card.dataset.sceneId === sceneId;
       card.classList.toggle('is-selected', active);
       card.setAttribute('aria-selected', active ? 'true' : 'false');
+      if (active) selectedCard = card;
     }
+    if (selectedCard) {
+      const stripRect = sceneStrip.getBoundingClientRect();
+      const cardRect = selectedCard.getBoundingClientRect();
+      if (cardRect.left < stripRect.left || cardRect.right > stripRect.right) {
+        const targetLeft = selectedCard.offsetLeft - (sceneStrip.clientWidth - selectedCard.offsetWidth) / 2;
+        sceneStrip.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+      }
+    }
+    updateSceneNavButtons();
 
     sceneTitle.textContent = scene.title;
     sceneSubtitle.textContent = scene.subtitle;
@@ -265,6 +279,35 @@
       layerToggles.appendChild(chip);
     });
   }
+
+  function updateSceneNavButtons() {
+    if (!btnPrevScene || !btnNextScene) return;
+    const count = state.scenes.length;
+    const show = count > 1 && Boolean(state.currentScene);
+    btnPrevScene.hidden = !show;
+    btnNextScene.hidden = !show;
+    if (!show) return;
+
+    const idx = state.scenes.findIndex(s => s.id === state.currentScene.id);
+    if (idx < 0) return;
+    const prevScene = state.scenes[(idx - 1 + count) % count];
+    const nextScene = state.scenes[(idx + 1) % count];
+    btnPrevScene.setAttribute('aria-label', `Previous scene: ${prevScene.title}`);
+    btnPrevScene.title = `Previous: ${prevScene.title}`;
+    btnNextScene.setAttribute('aria-label', `Next scene: ${nextScene.title}`);
+    btnNextScene.title = `Next: ${nextScene.title}`;
+  }
+
+  function stepScene(delta) {
+    const count = state.scenes.length;
+    if (count < 2 || !state.currentScene) return;
+    const idx = state.scenes.findIndex(s => s.id === state.currentScene.id);
+    const nextIdx = ((idx < 0 ? 0 : idx) + delta + count) % count;
+    selectScene(state.scenes[nextIdx].id, { historyMode: 'push' });
+  }
+
+  if (btnPrevScene) btnPrevScene.addEventListener('click', () => stepScene(-1));
+  if (btnNextScene) btnNextScene.addEventListener('click', () => stepScene(1));
 
   // Pointer & touch parallax input
   function updateTargetFromPointer(clientX, clientY) {
@@ -500,6 +543,16 @@
     if (e.key === 'Escape' && stageFrame.classList.contains('is-pseudo-fullscreen')) {
       stageFrame.classList.remove('is-pseudo-fullscreen');
       syncFullscreenUi();
+      return;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target && e.target.closest('input, textarea, select, [contenteditable]')) return;
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      stepScene(-1);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      stepScene(1);
     }
   });
 
