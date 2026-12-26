@@ -27,6 +27,7 @@ public class StudioConfig {
     private String gcsBucket = "";
     private String gcsPrefix = "scenes";
     private String adminPassword = "";
+    private String decisionModel = "gemini-decision-2";
     private double nsfwThreshold = 0.45;
     private double injectionThreshold = 0.45;
 
@@ -60,6 +61,14 @@ public class StudioConfig {
 
     public void setAdminPassword(String adminPassword) {
         this.adminPassword = adminPassword;
+    }
+
+    public String getDecisionModel() {
+        return decisionModel;
+    }
+
+    public void setDecisionModel(String decisionModel) {
+        this.decisionModel = decisionModel;
     }
 
     public double getNsfwThreshold() {

@@ -127,7 +127,7 @@
         updateSceneCountPill();
       }
       if (data.apiKeyConfigured) {
-        apiStatusPill.textContent = 'Decision 1 + Nano Banana 3 Ready';
+        apiStatusPill.textContent = 'Decision 2 + Nano Banana 3 Ready';
         apiStatusPill.classList.add('is-ok');
       } else {
         apiStatusPill.textContent = 'GEMINI_API_KEY not set';
@@ -680,7 +680,7 @@
   }
   requestAnimationFrame(renderFrame);
 
-  // Prompt Composer & Decision 1 Guardrail UI
+  // Prompt Composer & Decision 2 Guardrail UI
   promptInput.addEventListener('input', () => {
     charCounter.textContent = `${promptInput.value.length} / 600`;
   });
@@ -750,7 +750,7 @@
       case 'QUEUED':
       case 'CHECKING_SAFETY':
         setStepState('safety', 'is-active');
-        updateStatusBanner(job.message || 'Checking with Gemini Decision 1…');
+        updateStatusBanner(job.message || 'Checking with Gemini Decision 2…');
         break;
       case 'CRAFTING_PROMPT':
         setStepState('safety', 'is-done');
@@ -779,7 +779,7 @@
         break;
       case 'BLOCKED':
         setStepState('safety', 'is-blocked');
-        updateStatusBanner(job.message || 'Blocked by Gemini Decision 1.', 'blocked');
+        updateStatusBanner(job.message || 'Blocked by Gemini Decision 2.', 'blocked');
         break;
       case 'FAILED':
         updateStatusBanner(job.error || job.message || 'Generation failed.', 'blocked');
@@ -802,7 +802,7 @@
     resetSteps();
     setStepState('safety', 'is-active');
     renderVerdict(null);
-    updateStatusBanner('Evaluating prompt with Gemini Decision 1…');
+    updateStatusBanner('Evaluating prompt with Gemini Decision 2…');
 
     try {
       const res = await fetch('/api/scenes/check', {
@@ -818,10 +818,10 @@
       renderVerdict(data);
       if (data.allowed) {
         setStepState('safety', 'is-done');
-        updateStatusBanner(data.reason || 'Approved by Gemini Decision 1.', 'ok');
+        updateStatusBanner(data.reason || 'Approved by Gemini Decision 2.', 'ok');
       } else {
         setStepState('safety', 'is-blocked');
-        updateStatusBanner(data.reason || 'Blocked by Gemini Decision 1.', 'blocked');
+        updateStatusBanner(data.reason || 'Blocked by Gemini Decision 2.', 'blocked');
       }
     } catch (err) {
       resetSteps();
@@ -848,7 +848,7 @@
     resetSteps();
     setStepState('safety', 'is-active');
     renderVerdict(null);
-    updateStatusBanner('Submitting to Gemini Decision 1 guardrail…');
+    updateStatusBanner('Submitting to Gemini Decision 2 guardrail…');
 
     try {
       const res = await fetch('/api/scenes/generate', {

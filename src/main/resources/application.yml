@@ -30,6 +30,7 @@ studio:
   gcs-bucket: ${STUDIO_GCS_BUCKET:}
   gcs-prefix: ${STUDIO_GCS_PREFIX:scenes}
   admin-password: ${STUDIO_ADMIN_PASSWORD:}
+  decision-model: ${STUDIO_DECISION_MODEL:gemini-decision-2}
   nsfw-threshold: 0.45
   injection-threshold: 0.45
 

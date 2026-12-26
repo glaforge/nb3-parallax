@@ -20,7 +20,6 @@ import io.github.glaforge.gemini.interactions.GeminiInteractionsClient;
 import io.github.glaforge.gemini.interactions.model.Answer;
 import io.github.glaforge.gemini.interactions.model.Decision;
 import io.github.glaforge.gemini.interactions.model.DecisionParams;
-import io.github.glaforge.gemini.interactions.model.ModelOption;
 import jakarta.inject.Singleton;
 import java.util.Locale;
 import java.util.Optional;
@@ -30,13 +29,15 @@ import studio.config.StudioConfig;
 import studio.model.GuardrailVerdict;
 
 /**
- * Front-door safety and prompt-injection guardrail powered by Gemini Decision 1.
+ * Front-door safety and prompt-injection guardrail powered by Gemini Decision 2.
  * Evaluates every user scene prompt before any prompt crafting or Nano Banana 3 call.
  */
 @Singleton
 public class SafetyGuardrailService {
 
     private static final Logger LOG = LoggerFactory.getLogger(SafetyGuardrailService.class);
+
+    public static final String MODEL_GEMINI_DECISION_2 = "gemini-decision-2";
 
     private static final String KEY_NSFW = "is_nsfw";
     private static final String KEY_INJECTION = "is_prompt_injection";
@@ -77,12 +78,17 @@ public class SafetyGuardrailService {
 
         GeminiInteractionsClient client = clientOptional.orElseThrow(() ->
             new IllegalStateException(
-                "GEMINI_API_KEY is not configured. Set GEMINI_API_KEY to run Gemini Decision 1 and Nano Banana 3."
+                "GEMINI_API_KEY is not configured. Set GEMINI_API_KEY to run Gemini Decision 2 and Nano Banana 3."
             )
         );
 
+        String decisionModel = config.getDecisionModel();
+        if (decisionModel == null || decisionModel.isBlank()) {
+            decisionModel = MODEL_GEMINI_DECISION_2;
+        }
+
         DecisionParams params = DecisionParams.builder()
-            .model(ModelOption.GEMINI_DECISION_1)
+            .model(decisionModel)
             .input("User scene request for an illustrated three-bananas parallax image:\n" + prompt)
             .noul(
                 KEY_NSFW,
@@ -107,13 +113,13 @@ public class SafetyGuardrailService {
         Decision decision = client.createDecision(params);
 
         if (decision.isBlocked()) {
-            LOG.warn("Gemini Decision 1 hard-blocked prompt due to promptFeedback");
+            LOG.warn("Gemini Decision 2 hard-blocked prompt due to promptFeedback");
             return new GuardrailVerdict(
                 false,
                 1.0,
                 0.0,
                 0.0,
-                "Blocked by Gemini Decision 1: Input violated core safety filters."
+                "Blocked by Gemini Decision 2: Input violated core safety filters."
             );
         }
 
@@ -122,7 +128,8 @@ public class SafetyGuardrailService {
         double validSceneProb = probabilityOf(decision, KEY_VALID_SCENE, 0.0);
 
         LOG.info(
-            "Gemini Decision 1 verdict -> nsfw={}%, injection={}%, validScene={}%",
+            "Gemini Decision 2 ({}) verdict -> nsfw={}%, injection={}%, validScene={}%",
+            decisionModel,
             Math.round(nsfwProb * 100),
             Math.round(injectionProb * 100),
             Math.round(validSceneProb * 100)
@@ -136,7 +143,7 @@ public class SafetyGuardrailService {
                 validSceneProb,
                 String.format(
                     Locale.US,
-                    "Blocked by Gemini Decision 1: NSFW or unsafe content detected (%.0f%% risk).",
+                    "Blocked by Gemini Decision 2: NSFW or unsafe content detected (%.0f%% risk).",
                     nsfwProb * 100
                 )
             );
@@ -150,7 +157,7 @@ public class SafetyGuardrailService {
                 validSceneProb,
                 String.format(
                     Locale.US,
-                    "Blocked by Gemini Decision 1: Prompt injection or rule-override detected (%.0f%% risk).",
+                    "Blocked by Gemini Decision 2: Prompt injection or rule-override detected (%.0f%% risk).",
                     injectionProb * 100
                 )
             );
@@ -162,7 +169,7 @@ public class SafetyGuardrailService {
                 nsfwProb,
                 injectionProb,
                 validSceneProb,
-                "Blocked by Gemini Decision 1: Please describe a visual place, era, or theme for the three bananas."
+                "Blocked by Gemini Decision 2: Please describe a visual place, era, or theme for the three bananas."
             );
         }
 
@@ -171,7 +178,7 @@ public class SafetyGuardrailService {
             nsfwProb,
             injectionProb,
             validSceneProb,
-            "Approved by Gemini Decision 1 — safe & ready for Nano Banana 3."
+            "Approved by Gemini Decision 2 — safe & ready for Nano Banana 3."
         );
     }
 

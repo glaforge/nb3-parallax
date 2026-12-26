@@ -44,7 +44,7 @@ import studio.model.SceneMetadata;
 
 /**
  * Orchestrates the asynchronous 4-stage scene pipeline on Java 25 virtual threads:
- * 1. Gemini Decision 1 safety & prompt-injection guardrail
+ * 1. Gemini Decision 2 safety & prompt-injection guardrail
  * 2. Gemini 4 Hydrogen structured three-bananas parallax prompt crafting
  * 3. Nano Banana 3 widescreen 16:9 1K master scene painting
  * 4. Nano Banana 3 4-layer registered RGBA parallax decomposition & local persistence
@@ -83,7 +83,7 @@ public class SceneGenerationService {
         JobStatus initial = new JobStatus(
             jobId,
             JobStatus.State.QUEUED,
-            "Queued for Gemini Decision 1 safety check...",
+            "Queued for Gemini Decision 2 safety check...",
             null,
             null,
             null
@@ -100,15 +100,15 @@ public class SceneGenerationService {
     private void runPipeline(String jobId, String prompt) {
         GuardrailVerdict verdict = null;
         try {
-            // Stage 1: Gemini Decision 1 Guardrail
+            // Stage 1: Gemini Decision 2 Guardrail
             update(jobId, JobStatus.State.CHECKING_SAFETY,
-                "Running Gemini Decision 1 guardrail (NSFW & prompt-injection check)...",
+                "Running Gemini Decision 2 guardrail (NSFW & prompt-injection check)...",
                 null, null, null);
 
             verdict = guardrailService.check(prompt);
             if (!verdict.allowed()) {
                 update(jobId, JobStatus.State.BLOCKED,
-                    verdict.reason() != null ? verdict.reason() : "Blocked by Gemini Decision 1.",
+                    verdict.reason() != null ? verdict.reason() : "Blocked by Gemini Decision 2.",
                     verdict, null, null);
                 return;
             }

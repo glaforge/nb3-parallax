@@ -8,14 +8,14 @@ An interactive **Micronaut 5** + **Java 25** web application that lets users des
 
 ## Pipeline Architecture
 
-1. **Front-Door Guardrail — Gemini Decision 1 (`gemini-decision-1`)**
+1. **Front-Door Guardrail — Gemini Decision 2 (`gemini-decision-2`)**
    [`SafetyGuardrailService`](src/main/java/studio/service/SafetyGuardrailService.java) evaluates every user prompt with three calibrated `noul` checks (`is_nsfw`, `is_prompt_injection`, `is_valid_scene`) before any LLM or image generation runs, blocking NSFW requests, jailbreaks, or attempts to omit the bananas.
 2. **Structured Scene Planning — Gemini 4 Hydrogen (`gemini-4-hydrogen`)**
    [`PromptCrafterService`](src/main/java/studio/service/PromptCrafterService.java) uses `GSchema.fromClass(CraftedScenePlan.class)` with `@JsonSchema`-annotated Java records to design a 4-plane widescreen parallax composition and enforces that the three bananas are always cast as the hero trio.
 3. **Widescreen Hero Painting & 4-Layer Decomposition — Nano Banana 3 (`gemini-nano-banana-3`)**
    [`SceneGenerationService`](src/main/java/studio/service/SceneGenerationService.java) paints a `16:9` `1K` PNG master scene (`ThinkingLevel.HIGH`) and decomposes it into 4 full-canvas registered PNG layers (opaque Layer 0 + transparent RGBA Layers 1–3 via `interaction.outputImages()`).
 4. **Scene Storage (Local or Google Cloud Storage) & Interactive 4-Layer Parallax Stage**
-   [`SceneStorageService`](src/main/java/studio/service/SceneStorageService.java) persists scenes under `data/scenes/<id>/` locally (pre-seeded with **Aloha Surf Trio**, **Wild West**, **Emerald Ireland**, **Paris Eiffel**, and **Santa's Village**) or in a Google Cloud Storage bucket when `STUDIO_GCS_BUCKET` is configured. The Vanilla HTML/CSS/JS frontend supports pointer/touch panning, mobile gyroscope (`DeviceOrientationEvent`), fullscreen viewing, 3D exploded layer inspection, per-layer toggles, depth control, and live Gemini Decision 1 probability bars.
+   [`SceneStorageService`](src/main/java/studio/service/SceneStorageService.java) persists scenes under `data/scenes/<id>/` locally (pre-seeded with **Aloha Surf Trio**, **Wild West**, **Emerald Ireland**, **Paris Eiffel**, and **Santa's Village**) or in a Google Cloud Storage bucket when `STUDIO_GCS_BUCKET` is configured. The Vanilla HTML/CSS/JS frontend supports pointer/touch panning, mobile gyroscope (`DeviceOrientationEvent`), fullscreen viewing, 3D exploded layer inspection, per-layer toggles, depth control, and live Gemini Decision 2 probability bars.
 
 ## Prerequisites
 
@@ -106,9 +106,9 @@ You can deploy the prebuilt shaded JAR directly to Cloud Run on the managed `jav
 | `GET` | `/api/scenes/{id}` | Fetch metadata for a single scene |
 | `GET` | `/api/scenes/{id}/files/{fileName}` | Serve `scene.png` or `layer_0.png`–`layer_3.png` |
 | `GET` | `/api/scenes/{id}/parallax.gif` | Generate (and cache) a downloadable looping animated parallax GIF |
-| `POST` | `/api/scenes/check` | Run Gemini Decision 1 safety & prompt-injection check |
+| `POST` | `/api/scenes/check` | Run Gemini Decision 2 safety & prompt-injection check |
 | `POST` | `/api/scenes/generate` | Start async 4-stage scene generation job (`202 Accepted`) |
-| `GET` | `/api/jobs/{jobId}` | Poll generation job progress and Decision 1 verdict |
+| `GET` | `/api/jobs/{jobId}` | Poll generation job progress and Decision 2 verdict |
 | `DELETE` | `/api/scenes/{id}` | Delete a stored scene (requires admin auth) |
 | `POST` | `/api/admin/login` | Authenticate with `STUDIO_ADMIN_PASSWORD` and issue `HttpOnly` session cookie |
 | `POST` | `/api/admin/logout` | Clear admin session cookie |
