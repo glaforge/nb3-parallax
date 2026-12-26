@@ -56,4 +56,12 @@ class PromptCrafterServiceTest {
         assertEquals(4, enforced.layerNames().size(), "Must always define 4 parallax layer names");
         assertTrue(enforced.decomposePrompt().contains("EXACTLY 4"), "Fallback decompose prompt must request 4 layers");
     }
+
+    @Test
+    void systemInstructionMandatesCopyrightSafeAdaptation() {
+        String lower = PromptCrafterService.SYSTEM_INSTRUCTION.toLowerCase(Locale.ROOT);
+        assertTrue(lower.contains("copyright"), "System instruction should address copyrighted IP");
+        assertTrue(lower.contains("trademark"), "System instruction should address trademarked brands/designs");
+        assertTrue(lower.contains("original"), "System instruction should instruct original reimagining");
+    }
 }

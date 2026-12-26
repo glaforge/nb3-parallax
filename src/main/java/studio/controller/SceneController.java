@@ -17,6 +17,7 @@
 package studio.controller;
 
 import io.github.glaforge.gemini.interactions.GeminiInteractionsClient;
+import io.github.glaforge.gemini.interactions.GeminiInteractionsException;
 import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
@@ -28,13 +29,15 @@ import io.micronaut.http.annotation.Delete;
 import io.micronaut.http.annotation.Get;
 import io.micronaut.http.annotation.PathVariable;
 import io.micronaut.http.annotation.Post;
+import io.micronaut.json.JsonMapper;
 import io.micronaut.scheduling.TaskExecutors;
 import io.micronaut.scheduling.annotation.ExecuteOn;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import studio.model.GenerateRequest;
-import studio.model.GuardrailVerdict;
 import studio.model.JobStatus;
 import studio.model.SceneMetadata;
 import studio.service.AdminAuthService;
@@ -49,11 +52,14 @@ import studio.service.SceneStorageService;
 @Controller("/api")
 public class SceneController {
 
+    private static final Logger LOG = LoggerFactory.getLogger(SceneController.class);
+
     private final SceneStorageService storageService;
     private final SafetyGuardrailService guardrailService;
     private final SceneGenerationService generationService;
     private final ParallaxGifService gifService;
     private final AdminAuthService adminAuthService;
+    private final JsonMapper jsonMapper;
     private final boolean apiKeyConfigured;
 
     public SceneController(
@@ -62,6 +68,7 @@ public class SceneController {
         SceneGenerationService generationService,
         ParallaxGifService gifService,
         AdminAuthService adminAuthService,
+        JsonMapper jsonMapper,
         Optional<GeminiInteractionsClient> clientOptional
     ) {
         this.storageService = storageService;
@@ -69,6 +76,7 @@ public class SceneController {
         this.generationService = generationService;
         this.gifService = gifService;
         this.adminAuthService = adminAuthService;
+        this.jsonMapper = jsonMapper;
         this.apiKeyConfigured = clientOptional.isPresent();
     }
 
@@ -126,9 +134,23 @@ public class SceneController {
 
     @Post("/scenes/check")
     @ExecuteOn(TaskExecutors.BLOCKING)
-    public HttpResponse<GuardrailVerdict> checkSafety(@Body GenerateRequest request) {
+    public HttpResponse<?> checkSafety(@Body GenerateRequest request) {
         String prompt = request != null ? request.prompt() : null;
-        return HttpResponse.ok(guardrailService.check(prompt));
+        try {
+            return HttpResponse.ok(guardrailService.check(prompt));
+        } catch (GeminiInteractionsException e) {
+            String msg = SceneGenerationService.formatFailureMessage(e, jsonMapper);
+            LOG.warn(
+                "Safety check API error | prompt={} | statusCode={} | body={}",
+                SceneGenerationService.sanitizeForLog(prompt, 300),
+                e.getStatusCode(),
+                SceneGenerationService.sanitizeForLog(e.getBody(), 500)
+            );
+            if (e.getStatusCode() >= 400 && e.getStatusCode() < 500) {
+                return HttpResponse.badRequest(Map.of("error", msg));
+            }
+            return HttpResponse.status(HttpStatus.BAD_GATEWAY).body(Map.of("error", msg));
+        }
     }
 
     @Post("/scenes/generate")

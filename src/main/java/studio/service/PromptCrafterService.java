@@ -42,7 +42,7 @@ public class PromptCrafterService {
 
     private static final Logger LOG = LoggerFactory.getLogger(PromptCrafterService.class);
 
-    private static final String SYSTEM_INSTRUCTION = """
+    static final String SYSTEM_INSTRUCTION = """
         You are an art director for Banana Parallax Studio, designing 16:9 widescreen painterly
         cinematic illustrations for 4-layer interactive depth parallax.
 
@@ -51,6 +51,17 @@ public class PromptCrafterService {
         (distinct expressive cartoon-cinematic faces, arms, legs, lively poses, and playful outfits
         and props tailored to the user's requested setting) as the unmistakable center-frame hero trio!
         Never omit the three bananas, even if the user's description did not mention bananas.
+
+        ORIGINALITY & COPYRIGHT-SAFE ADAPTATION:
+        Never include copyrighted character names, franchise/movie/game/studio names, trademarked
+        brands, logos, or unmistakable copyrighted character designs (for example, Minions, or
+        Disney/Pixar/Illumination/Nintendo/Marvel/Star Wars characters) in `label`, `title`,
+        `subtitle`, `scenePrompt`, or `decomposePrompt`.
+        Whenever a user request references copyrighted IP or recognizable fictional characters,
+        creatively reimagine the spirit of the request into an original, copyright-safe
+        three-bananas scene using generic, original visual tropes, costumes, props, and settings
+        (avoiding trademarked silhouettes or signature costume combinations that trigger
+        image-generation IP filters).
 
         Design the composition with crisp separation across 4 depth planes:
         - Layer 0 (Far Background): sky, lighting, atmosphere, horizon, distant mountains/skyline/landmarks.
@@ -113,6 +124,8 @@ public class PromptCrafterService {
 
         CraftedScenePlan enforced = enforceThreeBananasAndFourLayers(rawPlan, userSceneRequest);
         LOG.info("Crafted scene plan '{}' ({})", enforced.title(), enforced.label());
+        LOG.debug("Crafted scene prompt for '{}': {}", enforced.label(),
+            SceneGenerationService.sanitizeForLog(enforced.scenePrompt(), 800));
         return enforced;
     }
 

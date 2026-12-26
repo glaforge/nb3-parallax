@@ -36,6 +36,7 @@
     dragging: false,
     hasInteracted: false,
     activeJobId: null,
+    lastStep: null,
     pollTimer: null
   };
 
@@ -741,6 +742,8 @@
     if (tone === 'blocked') statusBanner.classList.add('is-blocked');
   }
 
+  const STEP_ORDER = ['safety', 'craft', 'paint', 'decompose'];
+
   function applyJobStatus(job) {
     pipelinePanel.classList.remove('is-hidden');
     resetSteps();
@@ -749,21 +752,25 @@
     switch (job.state) {
       case 'QUEUED':
       case 'CHECKING_SAFETY':
+        state.lastStep = 'safety';
         setStepState('safety', 'is-active');
         updateStatusBanner(job.message || 'Checking with Gemini Decision 2…');
         break;
       case 'CRAFTING_PROMPT':
+        state.lastStep = 'craft';
         setStepState('safety', 'is-done');
         setStepState('craft', 'is-active');
         updateStatusBanner(job.message);
         break;
       case 'GENERATING_SCENE':
+        state.lastStep = 'paint';
         setStepState('safety', 'is-done');
         setStepState('craft', 'is-done');
         setStepState('paint', 'is-active');
         updateStatusBanner(job.message);
         break;
       case 'DECOMPOSING_LAYERS':
+        state.lastStep = 'decompose';
         setStepState('safety', 'is-done');
         setStepState('craft', 'is-done');
         setStepState('paint', 'is-done');
@@ -781,9 +788,17 @@
         setStepState('safety', 'is-blocked');
         updateStatusBanner(job.message || 'Blocked by Gemini Decision 2.', 'blocked');
         break;
-      case 'FAILED':
+      case 'FAILED': {
+        const failedIdx = STEP_ORDER.indexOf(state.lastStep);
+        if (failedIdx >= 0) {
+          for (let i = 0; i < failedIdx; i++) {
+            setStepState(STEP_ORDER[i], 'is-done');
+          }
+          setStepState(STEP_ORDER[failedIdx], 'is-blocked');
+        }
         updateStatusBanner(job.error || job.message || 'Generation failed.', 'blocked');
         break;
+      }
     }
   }
 
@@ -844,6 +859,7 @@
     }
 
     setBusy(true);
+    state.lastStep = null;
     pipelinePanel.classList.remove('is-hidden');
     resetSteps();
     setStepState('safety', 'is-active');

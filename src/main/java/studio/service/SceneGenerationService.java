@@ -17,13 +17,17 @@
 package studio.service;
 
 import io.github.glaforge.gemini.interactions.GeminiInteractionsClient;
+import io.github.glaforge.gemini.interactions.GeminiInteractionsException;
 import io.github.glaforge.gemini.interactions.model.Config;
 import io.github.glaforge.gemini.interactions.model.Content;
 import io.github.glaforge.gemini.interactions.model.Interaction;
 import io.github.glaforge.gemini.interactions.model.InteractionParams;
 import io.github.glaforge.gemini.interactions.model.ModelOption;
+import io.micronaut.core.type.Argument;
+import io.micronaut.json.JsonMapper;
 import jakarta.annotation.PreDestroy;
 import jakarta.inject.Singleton;
+import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -61,6 +65,7 @@ public class SceneGenerationService {
     private final SafetyGuardrailService guardrailService;
     private final PromptCrafterService promptCrafterService;
     private final SceneStorageService storageService;
+    private final JsonMapper jsonMapper;
 
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
     private final Map<String, JobStatus> jobs = new ConcurrentHashMap<>();
@@ -69,12 +74,14 @@ public class SceneGenerationService {
         Optional<GeminiInteractionsClient> clientOptional,
         SafetyGuardrailService guardrailService,
         PromptCrafterService promptCrafterService,
-        SceneStorageService storageService
+        SceneStorageService storageService,
+        JsonMapper jsonMapper
     ) {
         this.clientOptional = clientOptional;
         this.guardrailService = guardrailService;
         this.promptCrafterService = promptCrafterService;
         this.storageService = storageService;
+        this.jsonMapper = jsonMapper;
     }
 
     public JobStatus startGeneration(String rawPrompt) {
@@ -99,8 +106,12 @@ public class SceneGenerationService {
 
     private void runPipeline(String jobId, String prompt) {
         GuardrailVerdict verdict = null;
+        JobStatus.State currentStage = JobStatus.State.CHECKING_SAFETY;
+        CraftedScenePlan plan = null;
+        LOG.info("Starting scene generation job {} for prompt: {}", jobId, sanitizeForLog(prompt, 300));
         try {
             // Stage 1: Gemini Decision 2 Guardrail
+            currentStage = JobStatus.State.CHECKING_SAFETY;
             update(jobId, JobStatus.State.CHECKING_SAFETY,
                 "Running Gemini Decision 2 guardrail (NSFW & prompt-injection check)...",
                 null, null, null);
@@ -114,13 +125,15 @@ public class SceneGenerationService {
             }
 
             // Stage 2: Craft three-bananas 4-layer parallax prompt
+            currentStage = JobStatus.State.CRAFTING_PROMPT;
             update(jobId, JobStatus.State.CRAFTING_PROMPT,
                 "Safety passed! Crafting a 4-layer three-bananas parallax composition...",
                 verdict, null, null);
 
-            CraftedScenePlan plan = promptCrafterService.craft(prompt);
+            plan = promptCrafterService.craft(prompt);
 
             // Stage 3: Paint 16:9 1K master hero scene with Nano Banana 3
+            currentStage = JobStatus.State.GENERATING_SCENE;
             update(jobId, JobStatus.State.GENERATING_SCENE,
                 "Nano Banana 3 is painting \"" + plan.title() + "\" (16:9 widescreen)...",
                 verdict, null, null);
@@ -156,6 +169,7 @@ public class SceneGenerationService {
 
             // Stage 4: Decompose into 4 registered parallax PNG layers
             // Omit `background` so Layer 0 remains opaque while Layers 1-3 get transparent RGBA alpha.
+            currentStage = JobStatus.State.DECOMPOSING_LAYERS;
             update(jobId, JobStatus.State.DECOMPOSING_LAYERS,
                 "Nano Banana 3 is decomposing \"" + plan.title() + "\" into 4 parallax layers...",
                 verdict, null, null);
@@ -232,10 +246,116 @@ public class SceneGenerationService {
                 verdict, metadata, null);
 
         } catch (Exception e) {
-            LOG.error("Scene generation job {} failed", jobId, e);
-            String msg = e.getMessage() != null ? e.getMessage() : "Unexpected error during scene generation.";
+            String msg = formatFailureMessage(e, jsonMapper);
+            GeminiInteractionsException gex = findGeminiException(e);
+            StringBuilder context = new StringBuilder();
+            context.append("Scene generation job ").append(jobId)
+                .append(" failed at stage ").append(currentStage)
+                .append(" | prompt=").append(sanitizeForLog(prompt, 300));
+            if (plan != null) {
+                context.append(" | planTitle=").append(sanitizeForLog(plan.title(), 120))
+                    .append(" | scenePrompt=").append(sanitizeForLog(plan.scenePrompt(), 800));
+            }
+            if (gex != null) {
+                context.append(" | statusCode=").append(gex.getStatusCode())
+                    .append(" | body=").append(sanitizeForLog(gex.getBody(), 500));
+            }
+            LOG.error("{}", context, e);
             update(jobId, JobStatus.State.FAILED, "Generation failed: " + msg, verdict, null, msg);
         }
+    }
+
+    public static String sanitizeForLog(String text, int maxLen) {
+        if (text == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '\r' || c == '\n' || Character.isISOControl(c)) {
+                sb.append(' ');
+            } else {
+                sb.append(c);
+            }
+        }
+        String cleaned = sb.toString().replaceAll("\\s+", " ").trim();
+        if (maxLen > 0 && cleaned.length() > maxLen) {
+            return cleaned.substring(0, maxLen) + "...";
+        }
+        return cleaned;
+    }
+
+    public static String formatFailureMessage(Throwable throwable, JsonMapper jsonMapper) {
+        GeminiInteractionsException gex = findGeminiException(throwable);
+        if (gex != null) {
+            int statusCode = gex.getStatusCode();
+            String body = gex.getBody();
+            String errorCode = null;
+            String errorMessage = null;
+
+            if (body != null && !body.isBlank() && jsonMapper != null) {
+                try {
+                    Map<String, Object> parsed = jsonMapper.readValue(
+                        body,
+                        Argument.mapOf(String.class, Object.class)
+                    );
+                    Object errorObj = parsed.get("error");
+                    if (errorObj instanceof Map<?, ?> errorMap) {
+                        Object codeVal = errorMap.get("code");
+                        if (codeVal instanceof String s && !s.isBlank()) {
+                            errorCode = s;
+                        }
+                        Object msgVal = errorMap.get("message");
+                        if (msgVal instanceof String s && !s.isBlank()) {
+                            errorMessage = s;
+                        }
+                    }
+                } catch (IOException ignored) {
+                    // Fall back to generic HTTP status handling when body is not JSON.
+                }
+            }
+
+            if ("prohibited_content".equalsIgnoreCase(errorCode)) {
+                return "Blocked by Nano Banana 3 content guidelines (prohibited_content). "
+                    + "This can happen if a prompt or generated artwork resembles copyrighted characters, "
+                    + "trademarks, or restricted content. Try describing an original setting or generic style and retry.";
+            }
+            if (statusCode == 429
+                || "resource_exhausted".equalsIgnoreCase(errorCode)
+                || "rate_limit_exceeded".equalsIgnoreCase(errorCode)) {
+                return "Gemini API rate limit reached (HTTP 429). Please wait a moment and try again.";
+            }
+            if (errorMessage != null && !errorMessage.isBlank()) {
+                if (errorCode != null && !errorCode.isBlank()) {
+                    return errorMessage + " (" + errorCode + ")";
+                }
+                return statusCode > 0 ? errorMessage + " (HTTP " + statusCode + ")" : errorMessage;
+            }
+            if (statusCode > 0) {
+                return "Gemini API request failed (HTTP " + statusCode + ").";
+            }
+            return gex.getMessage() != null && !gex.getMessage().isBlank()
+                ? gex.getMessage()
+                : "Gemini API request failed.";
+        }
+        return throwable != null && throwable.getMessage() != null && !throwable.getMessage().isBlank()
+            ? throwable.getMessage()
+            : "Unexpected error during scene generation.";
+    }
+
+    static GeminiInteractionsException findGeminiException(Throwable throwable) {
+        Throwable current = throwable;
+        while (current != null) {
+            if (current instanceof GeminiInteractionsException gex) {
+                return gex;
+            }
+            Throwable next = current.getCause();
+            if (next == current) {
+                break;
+            }
+            current = next;
+        }
+        return null;
     }
 
     private void update(
